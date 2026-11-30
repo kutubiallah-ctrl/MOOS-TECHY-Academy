@@ -122,6 +122,148 @@
         "timestamp": { "type": "string", "maxLength": 64, "description": "ISO timestamp" }
       },
       "required": ["id", "actorUid", "action", "status", "timestamp"]
+    },
+    "JambQuestionBankItem": {
+      "title": "JambQuestionBankItem",
+      "description": "Original MOOS-authored JAMB UTME question item with review workflow state",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "topic": { "type": "string", "maxLength": 160 },
+        "subtopic": { "type": "string", "maxLength": 160 },
+        "question": { "type": "string", "maxLength": 5000 },
+        "correctAnswer": { "type": "string", "enum": ["A", "B", "C", "D"] },
+        "reviewStatus": { "type": "string", "enum": ["draft", "approved", "rejected"] },
+        "active": { "type": "boolean" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 255 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["questionId", "subject", "topic", "question", "correctAnswer", "reviewStatus", "active", "ownerUid", "updatedAt"]
+    },
+    "JambSyllabusNode": {
+      "title": "JambSyllabusNode",
+      "description": "JAMB UTME subject syllabus weighting and subtopic structure",
+      "type": "object",
+      "properties": {
+        "syllabusId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "topic": { "type": "string", "maxLength": 160 },
+        "moosSamplingWeight": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["syllabusId", "subject", "topic", "moosSamplingWeight", "active"]
+    },
+    "JambOfflinePackRecord": {
+      "title": "JambOfflinePackRecord",
+      "description": "Offline JAMB UTME subject pack manifest metadata",
+      "type": "object",
+      "properties": {
+        "packId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "version": { "type": "string", "maxLength": 32 },
+        "questionCount": { "type": "number" },
+        "sizeBytes": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["packId", "subject", "version", "questionCount", "sizeBytes", "active"]
+    },
+    "JambExamSessionRecord": {
+      "title": "JambExamSessionRecord",
+      "description": "Timed 180-question UTME Mode B examination session with server deadline clock",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["in_progress", "paused", "submitted", "expired_auto_submitted"] },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "deadlineAt": { "type": "string", "maxLength": 64 },
+        "durationSeconds": { "type": "number" },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["sessionId", "accountEmail", "ownerUid", "status", "startedAt", "deadlineAt", "durationSeconds"]
+    },
+    "JambPracticeSessionItem": {
+      "title": "JambPracticeSessionItem",
+      "description": "Mode A untimed practice drill completion summary",
+      "type": "object",
+      "properties": {
+        "practiceSessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "topic": { "type": "string", "maxLength": 160 },
+        "totalQuestions": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "accuracyPct": { "type": "number" },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "verificationStatus": { "type": "string", "enum": ["server_verified", "offline_pending_sync"] },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["practiceSessionId", "accountEmail", "ownerUid", "subject", "totalQuestions", "correctCount", "accuracyPct", "completedAt", "verificationStatus"]
+    },
+    "JambExamResultRecord": {
+      "title": "JambExamResultRecord",
+      "description": "Completed Mode B examination 400-mark simulated score result",
+      "type": "object",
+      "properties": {
+        "resultId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scoreLabel": { "type": "string", "maxLength": 64 },
+        "totalScore": { "type": "number" },
+        "maxTotalScore": { "type": "number" },
+        "totalCorrect": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "timeSpentSeconds": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["server_verified", "offline_pending_sync"] },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["resultId", "sessionId", "accountEmail", "ownerUid", "scoreLabel", "totalScore", "maxTotalScore", "totalCorrect", "totalQuestions", "timeSpentSeconds", "verificationStatus", "submittedAt"]
+    },
+    "JambLearnerProgressRecord": {
+      "title": "JambLearnerProgressRecord",
+      "description": "Per-account JAMB UTME learner readiness and accuracy progress summary",
+      "type": "object",
+      "properties": {
+        "progressId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalAttempts": { "type": "number" },
+        "totalCorrect": { "type": "number" },
+        "overallAccuracyPct": { "type": "number" },
+        "latestSimulatedScore": { "type": "number" },
+        "bestSimulatedScore": { "type": "number" },
+        "averageSimulatedScore": { "type": "number" },
+        "strongestSubject": { "type": "string", "maxLength": 64 },
+        "weakestSubject": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["progressId", "accountEmail", "ownerUid", "totalAttempts", "totalCorrect", "overallAccuracyPct", "updatedAt"]
+    },
+    "JambQuestionReportRecord": {
+      "title": "JambQuestionReportRecord",
+      "description": "Learner-submitted question quality report for Teacher Studio triage",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "reporterEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "issueType": { "type": "string", "enum": ["wrong_key", "unclear_stem", "typo", "formula_render", "syllabus_mismatch", "other"] },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["reportId", "questionId", "subject", "reporterEmail", "ownerUid", "issueType", "description", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -152,6 +294,38 @@
     "/auditLogs/{logId}": {
       "schema": "SecurityAuditLog",
       "description": "Immutable append-only governance and security audit records"
+    },
+    "/jambQuestionBank/{questionId}": {
+      "schema": "JambQuestionBankItem",
+      "description": "Verified staff-managed JAMB UTME question bank items"
+    },
+    "/jambSyllabusMap/{syllabusId}": {
+      "schema": "JambSyllabusNode",
+      "description": "JAMB UTME subject syllabus node metadata"
+    },
+    "/jambQuestionPacks/{packId}": {
+      "schema": "JambOfflinePackRecord",
+      "description": "JAMB UTME offline study pack manifest records"
+    },
+    "/jambExamSessions/{sessionId}": {
+      "schema": "JambExamSessionRecord",
+      "description": "User-isolated timed Mode B UTME examination sessions"
+    },
+    "/jambPracticeSessions/{practiceSessionId}": {
+      "schema": "JambPracticeSessionItem",
+      "description": "User-isolated Mode A practice completion records"
+    },
+    "/jambExamResults/{resultId}": {
+      "schema": "JambExamResultRecord",
+      "description": "User-isolated Mode B examination scored results"
+    },
+    "/jambLearnerProgress/{progressId}": {
+      "schema": "JambLearnerProgressRecord",
+      "description": "User-isolated per-account UTME mastery and score summaries"
+    },
+    "/jambQuestionReports/{reportId}": {
+      "schema": "JambQuestionReportRecord",
+      "description": "Question quality reports isolated by reporter and academy staff"
     }
   }
 }

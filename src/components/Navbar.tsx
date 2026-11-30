@@ -39,6 +39,7 @@ import { mfaService } from "../services/mfaService";
 import { MfaModal } from "./mfa/MfaModal";
 import { emailAllowlistService } from "../services/emailAllowlistService";
 import { VerifiedAuthSession } from "../types/emailAllowlist";
+import { PWAInstallButton } from "./pwa/PWAInstallButton";
 
 export type ActiveView =
   | "dashboard"
@@ -914,6 +915,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             )}
           </div>
+
+          {/* PWA Install Prompt Trigger */}
+          <PWAInstallButton />
 
           {/* Socratic AI Launcher */}
           <button

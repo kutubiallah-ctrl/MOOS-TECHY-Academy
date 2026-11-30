@@ -32,6 +32,7 @@ import { emailAllowlistService } from "./services/emailAllowlistService";
 import { firebaseSyncService } from "./services/firebaseSyncService";
 import { VerifiedAuthSession } from "./types/emailAllowlist";
 import { WhatsAppAdminChatButton } from "./components/WhatsAppAdminChatButton";
+import { OfflineIndicator } from "./components/pwa/OfflineIndicator";
 import { ShieldAlert } from "lucide-react";
 
 const PRIVILEGED_ADMIN_VIEWS: ReadonlySet<ActiveView> = new Set([
@@ -167,6 +168,8 @@ function MainAppContent({
         onOpenGlobalSettings={() => setIsGlobalOnboardingOpen(true)}
         onOpenClubs={() => setIsClubsModalOpen(true)}
       />
+
+      <OfflineIndicator />
 
       {/* Main Content View Switcher */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">

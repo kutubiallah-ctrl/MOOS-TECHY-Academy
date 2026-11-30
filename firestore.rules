@@ -9,6 +9,18 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isVerifiedEmailUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -29,8 +41,175 @@ service cloud.firestore {
       return isAcademyOwner();
     }
 
+    function isStaffUser() {
+      return isAcademyOwner() || (
+        isVerifiedEmailUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['teacher', 'admin', 'owner']
+      );
+    }
+
     function isAllowedSelfRole(roleValue) {
       return roleValue == "learner" || roleValue == "teacher";
+    }
+
+    // --------------------------------------------------------------------------
+    // JAMB CBT ENGINE VALIDATION BLUEPRINTS
+    // --------------------------------------------------------------------------
+    function isValidJambQuestionBankItem(data) {
+      return data.keys().hasAll([
+          'questionId', 'subject', 'topic', 'question', 'correctAnswer',
+          'reviewStatus', 'active', 'ownerUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'questionId', 'subject', 'topic', 'subtopic', 'question', 'correctAnswer',
+          'reviewStatus', 'active', 'ownerUid', 'createdBy', 'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.questionId) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        data.topic is string && data.topic.size() > 0 && data.topic.size() <= 160 &&
+        (!('subtopic' in data) || (data.subtopic is string && data.subtopic.size() <= 160)) &&
+        data.question is string && data.question.size() > 0 && data.question.size() <= 5000 &&
+        data.correctAnswer in ['A', 'B', 'C', 'D'] &&
+        data.reviewStatus in ['draft', 'approved', 'rejected'] &&
+        data.active is bool &&
+        isValidId(data.ownerUid) &&
+        (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 255)) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidJambSyllabusNode(data) {
+      return data.keys().hasAll(['syllabusId', 'subject', 'topic', 'moosSamplingWeight', 'active']) &&
+        data.keys().hasOnly(['syllabusId', 'subject', 'topic', 'moosSamplingWeight', 'active']) &&
+        isValidId(data.syllabusId) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        data.topic is string && data.topic.size() > 0 && data.topic.size() <= 160 &&
+        data.moosSamplingWeight is number && data.moosSamplingWeight >= 0 && data.moosSamplingWeight <= 1 &&
+        data.active is bool;
+    }
+
+    function isValidJambOfflinePackRecord(data) {
+      return data.keys().hasAll(['packId', 'subject', 'version', 'questionCount', 'sizeBytes', 'active']) &&
+        data.keys().hasOnly(['packId', 'subject', 'version', 'questionCount', 'sizeBytes', 'active']) &&
+        isValidId(data.packId) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        data.version is string && data.version.size() > 0 && data.version.size() <= 32 &&
+        data.questionCount is number && data.questionCount >= 0 &&
+        data.sizeBytes is number && data.sizeBytes >= 0 &&
+        data.active is bool;
+    }
+
+    function isValidJambExamSessionRecord(data) {
+      return data.keys().hasAll([
+          'sessionId', 'accountEmail', 'ownerUid', 'status', 'startedAt', 'deadlineAt', 'durationSeconds'
+        ]) &&
+        data.keys().hasOnly([
+          'sessionId', 'accountEmail', 'ownerUid', 'status', 'startedAt', 'deadlineAt', 'durationSeconds', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.sessionId) &&
+        data.accountEmail is string && data.accountEmail.size() > 0 && data.accountEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.status in ['in_progress', 'paused', 'submitted', 'expired_auto_submitted'] &&
+        data.startedAt is string && data.startedAt.size() <= 64 &&
+        data.deadlineAt is string && data.deadlineAt.size() <= 64 &&
+        data.durationSeconds is number && data.durationSeconds > 0 && data.durationSeconds <= 14400 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidJambPracticeSessionItem(data) {
+      return data.keys().hasAll([
+          'practiceSessionId', 'accountEmail', 'ownerUid', 'subject', 'totalQuestions',
+          'correctCount', 'accuracyPct', 'completedAt', 'verificationStatus'
+        ]) &&
+        data.keys().hasOnly([
+          'practiceSessionId', 'accountEmail', 'ownerUid', 'subject', 'topic', 'totalQuestions',
+          'correctCount', 'accuracyPct', 'completedAt', 'verificationStatus', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.practiceSessionId) &&
+        data.accountEmail is string && data.accountEmail.size() > 0 && data.accountEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        (!('topic' in data) || (data.topic is string && data.topic.size() <= 160)) &&
+        data.totalQuestions is number && data.totalQuestions >= 0 &&
+        data.correctCount is number && data.correctCount >= 0 &&
+        data.accuracyPct is number && data.accuracyPct >= 0 && data.accuracyPct <= 100 &&
+        data.completedAt is string && data.completedAt.size() <= 64 &&
+        data.verificationStatus in ['server_verified', 'offline_pending_sync'] &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidJambExamResultRecord(data) {
+      return data.keys().hasAll([
+          'resultId', 'sessionId', 'accountEmail', 'ownerUid', 'scoreLabel',
+          'totalScore', 'maxTotalScore', 'totalCorrect', 'totalQuestions',
+          'timeSpentSeconds', 'verificationStatus', 'submittedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'resultId', 'sessionId', 'accountEmail', 'ownerUid', 'scoreLabel',
+          'totalScore', 'maxTotalScore', 'totalCorrect', 'totalQuestions',
+          'timeSpentSeconds', 'verificationStatus', 'submittedAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.resultId) &&
+        isValidId(data.sessionId) &&
+        data.accountEmail is string && data.accountEmail.size() > 0 && data.accountEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.scoreLabel is string && data.scoreLabel.size() <= 64 &&
+        data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 400 &&
+        data.maxTotalScore is number && data.maxTotalScore == 400 &&
+        data.totalCorrect is number && data.totalCorrect >= 0 &&
+        data.totalQuestions is number && data.totalQuestions > 0 &&
+        data.timeSpentSeconds is number && data.timeSpentSeconds >= 0 &&
+        data.verificationStatus in ['server_verified', 'offline_pending_sync'] &&
+        data.submittedAt is string && data.submittedAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidJambLearnerProgressRecord(data) {
+      return data.keys().hasAll([
+          'progressId', 'accountEmail', 'ownerUid', 'totalAttempts',
+          'totalCorrect', 'overallAccuracyPct', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'progressId', 'accountEmail', 'ownerUid', 'totalAttempts',
+          'totalCorrect', 'overallAccuracyPct', 'latestSimulatedScore',
+          'bestSimulatedScore', 'averageSimulatedScore', 'strongestSubject',
+          'weakestSubject', 'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.progressId) &&
+        data.accountEmail is string && data.accountEmail.size() > 0 && data.accountEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.totalAttempts is number && data.totalAttempts >= 0 &&
+        data.totalCorrect is number && data.totalCorrect >= 0 &&
+        data.overallAccuracyPct is number && data.overallAccuracyPct >= 0 && data.overallAccuracyPct <= 100 &&
+        (!('latestSimulatedScore' in data) || (data.latestSimulatedScore is number && data.latestSimulatedScore >= 0 && data.latestSimulatedScore <= 400)) &&
+        (!('bestSimulatedScore' in data) || (data.bestSimulatedScore is number && data.bestSimulatedScore >= 0 && data.bestSimulatedScore <= 400)) &&
+        (!('averageSimulatedScore' in data) || (data.averageSimulatedScore is number && data.averageSimulatedScore >= 0 && data.averageSimulatedScore <= 400)) &&
+        (!('strongestSubject' in data) || (data.strongestSubject is string && data.strongestSubject.size() <= 64)) &&
+        (!('weakestSubject' in data) || (data.weakestSubject is string && data.weakestSubject.size() <= 64)) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidJambQuestionReportRecord(data) {
+      return data.keys().hasAll([
+          'reportId', 'questionId', 'subject', 'reporterEmail', 'ownerUid',
+          'issueType', 'description', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportId', 'questionId', 'subject', 'reporterEmail', 'ownerUid',
+          'issueType', 'description', 'status', 'createdAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.reportId) &&
+        isValidId(data.questionId) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        data.reporterEmail is string && data.reporterEmail.size() > 0 && data.reporterEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.issueType in ['wrong_key', 'unclear_stem', 'typo', 'formula_render', 'syllabus_mismatch', 'other'] &&
+        data.description is string && data.description.size() > 0 && data.description.size() <= 1000 &&
+        data.status in ['open', 'resolved', 'dismissed'] &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
     }
 
     // DEFAULT DENY CATCH-ALL
@@ -42,7 +221,6 @@ service cloud.firestore {
     // ADMIN REGISTRY (ADMIN / OWNER-ONLY: NOTHING ELSE MAY READ)
     // --------------------------------------------------------------------------
     match /admins/{adminId} {
-      // Nothing else may read admin collections; writable only by the two owner accounts
       allow read, write: if isAcademyOwner();
     }
 
@@ -50,18 +228,14 @@ service cloud.firestore {
     // USERS COLLECTION (PII ISOLATION & STRICT ROLE ESCALATION PREVENTION)
     // --------------------------------------------------------------------------
     match /users/{userId} {
-      // PII Protection: users may only read their own user record; no blanket public reads
       allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
       allow list: if isAdmin();
 
-      // Signed-in users may create only their own record with non-privileged roles ('learner' or 'teacher'),
-      // or an authenticated Academy Owner may provision any account record.
       allow create: if isValidId(userId) && (
         isAdmin() ||
         (isOwner(userId) && isAllowedSelfRole(request.resource.data.role))
       );
 
-      // Users cannot escalate their own role to 'admin' or 'owner'
       allow update: if isValidId(userId) && (
         isAdmin() ||
         (isOwner(userId) && request.resource.data.role == resource.data.role)
@@ -74,7 +248,6 @@ service cloud.firestore {
     // LEARNER PROFILES (CROSS-LEARNER DATA ISOLATION)
     // --------------------------------------------------------------------------
     match /learnerProfiles/{userId} {
-      // Learner data cannot be read by another learner
       allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
       allow list: if isAdmin();
 
@@ -91,8 +264,6 @@ service cloud.firestore {
     // TEACHER MATERIALS (PROVENANCE & STATE MACHINE GOVERNANCE)
     // --------------------------------------------------------------------------
     match /teacherMaterials/{materialId} {
-      // Published / approved curriculum materials are readable across the academy;
-      // drafts are strictly isolated to author teacher or admin
       allow get: if isSignedIn() && isValidId(materialId) && (
         resource.data.lifecycleStatus in ['approved', 'published'] ||
         resource.data.teacherId == request.auth.uid ||
@@ -193,17 +364,14 @@ service cloud.firestore {
     // SECURITY AUDIT LOGS (IMMUTABLE AUDIT TRAIL - ADMIN / OWNER-ONLY READ)
     // --------------------------------------------------------------------------
     match /auditLogs/{logId} {
-      // Nothing else may read admin collections
       allow get: if isAcademyOwner();
       allow list: if isAcademyOwner();
 
-      // Append-only audit record creation restricted to signed-in owner actor or admin
       allow create: if isValidId(logId) && (
         isAcademyOwner() ||
         (isSignedIn() && request.resource.data.actorUid == request.auth.uid)
       );
 
-      // Strict immutability: Audit logs cannot be modified or destroyed
       allow update: if false;
       allow delete: if false;
     }
@@ -222,9 +390,8 @@ service cloud.firestore {
     // MFA RECOVERY CODES (STRICT OWNER-ONLY HASH STORAGE ENCLAVE)
     // --------------------------------------------------------------------------
     match /mfaRecoveryCodes/{userId} {
-      // Strictly owner-only: neither other users nor anonymous callers can read recovery hashes
       allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if false; // Blanket prohibition on listing recovery codes
+      allow list: if false;
       allow create, update: if isOwner(userId) && isValidId(userId);
       allow delete: if isOwner(userId) && isValidId(userId);
     }
@@ -233,7 +400,6 @@ service cloud.firestore {
     // EMAIL ALLOWLIST (INSTITUTIONAL ACCESS GATE — ZERO PUBLIC READ / ESCALATION)
     // --------------------------------------------------------------------------
     match /emailAllowlist/{emailDoc} {
-      // Restricted strictly to owners or authenticated user reading their own email doc
       allow get: if isAcademyOwner() || (
         isSignedIn() &&
         request.auth.token.email_verified == true &&
@@ -241,7 +407,6 @@ service cloud.firestore {
       );
       allow list: if isAcademyOwner();
 
-      // Signed-in users may create only their own learner/teacher registration record
       allow create: if isValidId(emailDoc) && (
         isAcademyOwner() ||
         (
@@ -252,8 +417,187 @@ service cloud.firestore {
         )
       );
 
-      // Admin/owner collections are writable only by the two verified owner accounts
       allow update, delete: if isAcademyOwner();
+    }
+
+    // --------------------------------------------------------------------------
+    // JAMB CBT COLLECTIONS (DIRECTIVE 004 — 8 HARDENED COLLECTIONS)
+    // --------------------------------------------------------------------------
+    match /jambQuestionBank/{questionId} {
+      allow get: if isValidId(questionId) && (
+        isStaffUser() ||
+        (isVerifiedEmailUser() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if isAcademyOwner() || (
+        isVerifiedEmailUser() && existing().ownerUid == request.auth.uid
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(questionId) &&
+        isValidJambQuestionBankItem(incoming()) &&
+        isStaffUser() &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(questionId) &&
+        isValidJambQuestionBankItem(incoming()) &&
+        isStaffUser() &&
+        incoming().ownerUid == existing().ownerUid && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'topic', 'subtopic', 'question', 'correctAnswer',
+              'reviewStatus', 'active', 'updatedAt', 'cloudSyncedAt'
+            ])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(questionId);
+    }
+
+    match /jambSyllabusMap/{syllabusId} {
+      allow get: if isVerifiedEmailUser() && isValidId(syllabusId) && (
+        existing().active == true || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().active == true || isAcademyOwner()
+      );
+      allow create, update: if isAcademyOwner() &&
+        isValidId(syllabusId) &&
+        isValidJambSyllabusNode(incoming());
+      allow delete: if isAcademyOwner() && isValidId(syllabusId);
+    }
+
+    match /jambQuestionPacks/{packId} {
+      allow get: if isVerifiedEmailUser() && isValidId(packId) && (
+        existing().active == true || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().active == true || isAcademyOwner()
+      );
+      allow create, update: if isAcademyOwner() &&
+        isValidId(packId) &&
+        isValidJambOfflinePackRecord(incoming());
+      allow delete: if isAcademyOwner() && isValidId(packId);
+    }
+
+    match /jambExamSessions/{sessionId} {
+      allow get: if isVerifiedEmailUser() && isValidId(sessionId) && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(sessionId) &&
+        isValidJambExamSessionRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(sessionId) &&
+        isValidJambExamSessionRecord(incoming()) &&
+        incoming().ownerUid == existing().ownerUid && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            existing().status in ['in_progress', 'paused'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cloudSyncedAt'])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(sessionId);
+    }
+
+    match /jambPracticeSessions/{practiceSessionId} {
+      allow get: if isVerifiedEmailUser() && isValidId(practiceSessionId) && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(practiceSessionId) &&
+        isValidJambPracticeSessionItem(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(practiceSessionId) &&
+        isValidJambPracticeSessionItem(incoming()) &&
+        incoming().ownerUid == existing().ownerUid && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'cloudSyncedAt'])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(practiceSessionId);
+    }
+
+    match /jambExamResults/{resultId} {
+      allow get: if isVerifiedEmailUser() && isValidId(resultId) && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(resultId) &&
+        isValidJambExamResultRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(resultId) &&
+        isValidJambExamResultRecord(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().sessionId == existing().sessionId && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            existing().verificationStatus == 'offline_pending_sync' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'cloudSyncedAt'])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(resultId);
+    }
+
+    match /jambLearnerProgress/{progressId} {
+      allow get: if isVerifiedEmailUser() && isValidId(progressId) && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(progressId) &&
+        isValidJambLearnerProgressRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(progressId) &&
+        isValidJambLearnerProgressRecord(incoming()) &&
+        incoming().ownerUid == existing().ownerUid && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalAttempts', 'totalCorrect', 'overallAccuracyPct',
+              'latestSimulatedScore', 'bestSimulatedScore', 'averageSimulatedScore',
+              'strongestSubject', 'weakestSubject', 'updatedAt', 'cloudSyncedAt'
+            ])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(progressId);
+    }
+
+    match /jambQuestionReports/{reportId} {
+      allow get: if isVerifiedEmailUser() && isValidId(reportId) && (
+        existing().ownerUid == request.auth.uid || isStaffUser()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(reportId) &&
+        isValidJambQuestionReportRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'open';
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(reportId) &&
+        isValidJambQuestionReportRecord(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        isStaffUser() && (
+          isAcademyOwner() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cloudSyncedAt'])
+        );
+      allow delete: if isAcademyOwner() && isValidId(reportId);
     }
   }
 }

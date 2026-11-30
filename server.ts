@@ -7,6 +7,8 @@ import { WebSocketServer, WebSocket } from "ws";
 import { createServer as createViteServer } from "vite";
 import { openAiArchitectAdapter } from "./src/services/openAiArchitectAdapter";
 import { serverAuthGovernance, AuthenticatedRequest } from "./server/authGovernance";
+import { serverJambEngine } from "./server/jambEngine";
+import type { JambSubjectId } from "./src/types/jambCbt";
 
 dotenv.config();
 
@@ -1039,6 +1041,176 @@ function generateLocalPracticeQuestion(skillName?: string, difficulty?: string, 
   };
 }
 
+// =========================================================================
+// MOOS ACADEMY JAMB UTME CBT ENGINE ENDPOINTS (/api/jamb/*)
+// =========================================================================
+
+app.get("/api/jamb/syllabus", serverAuthGovernance.authenticateRequest, (_req: AuthenticatedRequest, res: Response) => {
+  return res.json(serverJambEngine.getSyllabusCatalog());
+});
+
+// Mode A: Practice Session Start & Completion
+app.post("/api/jamb/practice/start", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.startPracticeSession(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/jamb/practice/complete", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.recordPracticeCompletion(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+// Mode A ONLY: Optional Socratic AI Tutor follow-up (blocked if examMode flagged)
+app.post("/api/jamb/practice/socratic", serverAuthGovernance.authenticateRequest, async (req: AuthenticatedRequest, res: Response) => {
+  const { questionText, topic, subject, selectedOption, explanation, prompt } = req.body || {};
+  if (req.body?.activeExamSessionId) {
+    return res.status(403).json({ error: "Socratic AI hints are strictly prohibited during active Examination Mode." });
+  }
+  if (!questionText) {
+    return res.status(400).json({ error: "questionText is required." });
+  }
+  try {
+    if (ai) {
+      const aiRes = await ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: `Subject: ${subject || "UTME"}\nTopic: ${topic || "Core"}\nQuestion: ${questionText}\nLearner Selected: ${selectedOption || "None"}\nExplanation summary: ${explanation || ""}\nLearner question: ${prompt || "Help me understand why the correct answer works."}`,
+        config: {
+          systemInstruction:
+            "You are Tutor Moos helping a Nigerian UTME student in Practice Mode ONLY. Give a clear, concise 3-4 sentence conceptual explanation addressing any misconception and ask one brief check-for-understanding question.",
+          temperature: 0.5
+        }
+      });
+      return res.json({
+        guidance: aiRes.text || explanation || "Break the problem down using the core syllabus definition.",
+        mode: "gemini-practice-socratic"
+      });
+    }
+  } catch {
+    // Fall through to deterministic pedagogical helper
+  }
+  return res.json({
+    guidance: `Focus on the core rule in ${topic || "this UTME topic"}: ${explanation || "Identify what principle connects the given inputs to the target unknown."} Try restating the key rule in one sentence, then test why the other options fail.`,
+    mode: "local-practice-socratic"
+  });
+});
+
+// Mode B: Examination Mode (Strict Server Deadline Clock + Key Stripping + Idempotency)
+app.post("/api/jamb/exam/start", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.startExamSession(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/jamb/exam/active", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.getActiveExamForLearner(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/jamb/exam/session/:sessionId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.getExamSessionStatus(req.authSession!, req.params.sessionId);
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/jamb/exam/session/:sessionId/autosave", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.autosaveExamSession(req.authSession!, req.params.sessionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/jamb/exam/session/:sessionId/submit", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.submitExamSession(req.authSession!, req.params.sessionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/jamb/exam/result/:resultId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.getExamResult(req.authSession!, req.params.resultId);
+  return res.status(result.statusCode).json(result);
+});
+
+// Learner Analytics (Isolated per account)
+app.get("/api/jamb/analytics", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.getLearnerAnalytics(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/jamb/analytics/:accountEmail", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.getLearnerAnalytics(req.authSession!, req.params.accountEmail);
+  return res.status(result.statusCode).json(result);
+});
+
+// Offline Subject Packs & Reconnect Sync Reconciliation
+app.get("/api/jamb/packs", serverAuthGovernance.authenticateRequest, (_req: AuthenticatedRequest, res: Response) => {
+  return res.json({ packs: serverJambEngine.listOfflinePacks() });
+});
+
+app.get("/api/jamb/packs/:subject", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.getOfflinePackBundle(req.params.subject as JambSubjectId);
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/jamb/sync/offline-batch", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.syncOfflineBatch(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+// Learner Question Error Reporting & Staff Triage
+app.post("/api/jamb/reports", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.submitQuestionReport(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/jamb/reports", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const status = typeof req.query.status === "string" ? req.query.status : undefined;
+  const result = serverJambEngine.listQuestionReports(req.authSession!, status);
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/jamb/reports/:reportId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.resolveQuestionReport(req.authSession!, req.params.reportId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+// Teacher Studio Question Bank Authoring, Versioning & Approval Queue
+app.get("/api/jamb/bank", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.listBankForStaff(req.authSession!, {
+    subject: typeof req.query.subject === "string" ? (req.query.subject as any) : "all",
+    reviewStatus: typeof req.query.reviewStatus === "string" ? (req.query.reviewStatus as any) : "all",
+    search: typeof req.query.search === "string" ? req.query.search : undefined
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/jamb/bank/duplicate-check", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  if (
+    req.authSession?.role !== "teacher" &&
+    req.authSession?.role !== "admin" &&
+    req.authSession?.role !== "owner"
+  ) {
+    return res.status(403).json({ error: "Forbidden: Staff privileges required." });
+  }
+  const { subject, question, excludeQuestionId } = req.body || {};
+  const matches = serverJambEngine.checkStemDuplicates(subject, question || "", excludeQuestionId);
+  return res.json({ matches });
+});
+
+app.post("/api/jamb/bank", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.createBankQuestion(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.put("/api/jamb/bank/:questionId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.updateBankQuestion(req.authSession!, req.params.questionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/jamb/bank/:questionId/review", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverJambEngine.reviewBankQuestion(req.authSession!, req.params.questionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+// Consistent JSON 404 for unknown /api/* endpoints across both dev and production modes
+app.all("/api/*", (_req: Request, res: Response) => {
+  return res.status(404).json({ error: "API endpoint not found." });
+});
+
 // Vite middleware and Server listener with Live API WebSocket bridge
 async function startServer() {
   const server = http.createServer(app);
@@ -1158,11 +1330,6 @@ async function startServer() {
         clientWs.close();
       }
     }
-  });
-
-  // Consistent JSON 404 for unknown /api/* endpoints across both dev and production modes
-  app.all("/api/*", (_req: Request, res: Response) => {
-    return res.status(404).json({ error: "API endpoint not found." });
   });
 
   if (process.env.NODE_ENV !== "production") {

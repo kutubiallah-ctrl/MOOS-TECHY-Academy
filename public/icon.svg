@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="moosGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#moosGrad)" />
+  <rect x="44" y="44" width="424" height="424" rx="84" fill="none" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="6" />
+  <path d="M128 364V148h46l82 126 82-126h46v216h-46V225l-66 101h-32l-66-101v139h-46z" fill="#F8FAFC" />
+  <circle cx="394" cy="126" r="24" fill="#10B981" />
+</svg>

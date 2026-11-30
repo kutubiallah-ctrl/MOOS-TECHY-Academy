@@ -18,6 +18,7 @@ import { EXAM_SIMULATIONS } from "../data/curriculumData";
 import { ExamSimulation, PracticeQuestion } from "../types/curriculum";
 import { useLearner } from "../context/LearnerContext";
 import { evaluateMathematicalAnswer } from "../utils/mathEvaluator";
+import { JambCbtHub } from "./jamb/JambCbtHub";
 
 interface ExamHallProps {
   onBackToDashboard: () => void;
@@ -25,6 +26,7 @@ interface ExamHallProps {
 
 export const ExamHall: React.FC<ExamHallProps> = ({ onBackToDashboard }) => {
   const { recordExamResult } = useLearner();
+  const [hallMode, setHallMode] = useState<"jamb_cbt" | "standardized_sims">("jamb_cbt");
   const [selectedExam, setSelectedExam] = useState<ExamSimulation | null>(null);
   const [isExamActive, setIsExamActive] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -120,6 +122,44 @@ export const ExamHall: React.FC<ExamHallProps> = ({ onBackToDashboard }) => {
   // Exam Selection Arena Screen
   if (!selectedExam || (!isExamActive && !isSubmitted)) {
     return (
+      <div className="space-y-6 max-w-6xl mx-auto">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              id="exam-hall-tab-jamb"
+              type="button"
+              onClick={() => setHallMode("jamb_cbt")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                hallMode === "jamb_cbt"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <Award className="h-3.5 w-3.5" />
+              <span>JAMB UTME CBT Hub</span>
+            </button>
+            <button
+              id="exam-hall-tab-standardized"
+              type="button"
+              onClick={() => setHallMode("standardized_sims")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                hallMode === "standardized_sims"
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>WAEC · IGCSE · NCEE Simulations</span>
+            </button>
+          </div>
+          <span className="text-[11px] font-medium text-slate-500 px-2">
+            Switch between the dedicated 180-question UTME Engine and general CBT mock exams
+          </span>
+        </div>
+
+        {hallMode === "jamb_cbt" ? (
+          <JambCbtHub />
+        ) : (
       <div id="exam-hall-selection" className="space-y-6 max-w-5xl mx-auto">
         <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-7 shadow-xl border border-slate-800">
           <div className="flex items-center gap-3">
@@ -184,6 +224,8 @@ export const ExamHall: React.FC<ExamHallProps> = ({ onBackToDashboard }) => {
             </div>
           ))}
         </div>
+      </div>
+        )}
       </div>
     );
   }
