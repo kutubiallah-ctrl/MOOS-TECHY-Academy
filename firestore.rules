@@ -325,6 +325,53 @@ service cloud.firestore {
         (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
     }
 
+    function isValidSourcingImportBatchRecord(data) {
+      return data.keys().hasAll([
+          'batchId', 'targetBank', 'sourceId', 'sourceReference', 'permissionStatus',
+          'batchStatus', 'importedCount', 'ownerUid', 'uploadedBy', 'uploadedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'batchId', 'targetBank', 'sourceId', 'sourceReference', 'licenseReference',
+          'permissionStatus', 'batchStatus', 'importedCount', 'ownerUid', 'uploadedBy',
+          'uploadedAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.batchId) &&
+        data.targetBank in ['jamb', 'waec'] &&
+        data.sourceId is string && data.sourceId.size() > 0 && data.sourceId.size() <= 128 &&
+        data.sourceReference is string && data.sourceReference.size() > 0 && data.sourceReference.size() <= 240 &&
+        (!('licenseReference' in data) || (data.licenseReference is string && data.licenseReference.size() <= 240)) &&
+        data.permissionStatus in ['verified', 'pending_rights', 'restricted'] &&
+        data.batchStatus in ['quarantined_draft', 'partially_approved', 'approved', 'rejected'] &&
+        data.importedCount is number && data.importedCount >= 0 &&
+        isValidId(data.ownerUid) &&
+        data.uploadedBy is string && data.uploadedBy.size() > 0 && data.uploadedBy.size() <= 255 &&
+        data.uploadedAt is string && data.uploadedAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidWaecUnitAssignmentRecord(data) {
+      return data.keys().hasAll([
+          'assignmentId', 'studentEmail', 'ownerUid', 'assignedByEmail', 'subject',
+          'topicId', 'assignmentType', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'assignmentId', 'studentEmail', 'ownerUid', 'assignedByEmail', 'subject',
+          'topicId', 'assignmentType', 'status', 'note', 'createdAt', 'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.assignmentId) &&
+        data.studentEmail is string && data.studentEmail.size() > 0 && data.studentEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.assignedByEmail is string && data.assignedByEmail.size() > 0 && data.assignedByEmail.size() <= 255 &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        isValidId(data.topicId) &&
+        data.assignmentType in ['learning_unit', 'remediation'] &&
+        data.status in ['assigned', 'in_progress', 'completed'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 1000)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
     // DEFAULT DENY CATCH-ALL
     match /{document=**} {
       allow read, write: if false;
@@ -835,6 +882,79 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cloudSyncedAt'])
         );
       allow delete: if isAcademyOwner() && isValidId(reportId);
+    }
+
+    // --------------------------------------------------------------------------
+    // PAST-QUESTION SOURCING BATCHES & WAEC TEACHER UNIT ASSIGNMENTS
+    // --------------------------------------------------------------------------
+    match /sourcingImportBatches/{batchId} {
+      allow get: if isValidId(batchId) && (
+        isStaffUser() ||
+        (isVerifiedEmailUser() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if isAcademyOwner() || (
+        isVerifiedEmailUser() && existing().ownerUid == request.auth.uid
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(batchId) &&
+        isValidSourcingImportBatchRecord(incoming()) &&
+        isStaffUser() &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(batchId) &&
+        isValidSourcingImportBatchRecord(incoming()) &&
+        isStaffUser() &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().uploadedAt == existing().uploadedAt && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'licenseReference', 'permissionStatus', 'batchStatus', 'cloudSyncedAt'
+            ])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(batchId);
+    }
+
+    match /waecUnitAssignments/{assignmentId} {
+      allow get: if isVerifiedEmailUser() && isValidId(assignmentId) && (
+        isStaffUser() ||
+        existing().studentEmail == request.auth.token.email ||
+        existing().ownerUid == request.auth.uid
+      );
+      allow list: if isAcademyOwner() || (
+        isVerifiedEmailUser() && (
+          existing().studentEmail == request.auth.token.email ||
+          existing().ownerUid == request.auth.uid
+        )
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(assignmentId) &&
+        isValidWaecUnitAssignmentRecord(incoming()) &&
+        isStaffUser() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'assigned';
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(assignmentId) &&
+        isValidWaecUnitAssignmentRecord(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().studentEmail == existing().studentEmail &&
+        incoming().createdAt == existing().createdAt && (
+          isAcademyOwner() || (
+            isStaffUser() &&
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'note', 'updatedAt', 'cloudSyncedAt'
+            ])
+          ) || (
+            existing().studentEmail == request.auth.token.email &&
+            existing().status != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'updatedAt', 'cloudSyncedAt'
+            ])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(assignmentId);
     }
   }
 }

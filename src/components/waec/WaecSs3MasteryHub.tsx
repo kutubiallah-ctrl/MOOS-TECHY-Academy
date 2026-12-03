@@ -19,7 +19,8 @@ import type {
   WaecRemediationPackage,
   WaecSubjectDefinition,
   WaecSubjectId,
-  WaecTopicDefinition
+  WaecTopicDefinition,
+  WaecUnitAssignmentRecord
 } from "../../types/waecSs3";
 import { waecService } from "../../services/waecService";
 import { MathExpressionText } from "../jamb/MathExpressionText";
@@ -81,6 +82,7 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
   const [selectedSubject, setSelectedSubject] = useState<WaecSubjectId>(initialSubject);
   const [selectedTopicId, setSelectedTopicId] = useState<string>("");
   const [progress, setProgress] = useState<WaecLearnerProgress | null>(null);
+  const [assignments, setAssignments] = useState<WaecUnitAssignmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,13 +106,15 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [syl, prog] = await Promise.all([
+      const [syl, prog, unitAssignments] = await Promise.all([
         waecService.getSyllabusOverview(),
-        waecService.getProgress()
+        waecService.getProgress(),
+        waecService.listUnitAssignments().catch(() => [])
       ]);
       setSubjects(syl.subjects);
       setCountsBySubject(syl.questionCountsBySubject);
       setProgress(prog);
+      setAssignments(unitAssignments);
       setThresholdInput(prog.masteryThresholdPct || 80);
 
       const subjDef = syl.subjects.find((s) => s.id === selectedSubject) || syl.subjects[0];
@@ -228,6 +232,57 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
   const activeTopicMastery = activeTopicDef
     ? progress?.topicMastery?.[activeTopicDef.topicId]
     : undefined;
+
+  const unfinishedTarget = (() => {
+    if (progress?.lastAccessedTopicId && progress?.lastAccessedSubject) {
+      return { subject: progress.lastAccessedSubject, topicId: progress.lastAccessedTopicId };
+    }
+    for (const subj of subjects) {
+      for (const t of subj.topics) {
+        const tm = progress?.topicMastery?.[t.topicId];
+        if (!tm || tm.masteryStatus !== "mastered") {
+          return { subject: subj.id, topicId: t.topicId };
+        }
+      }
+    }
+    return null;
+  })();
+
+  const handleContinueUnfinishedUnit = () => {
+    if (!unfinishedTarget) return;
+    setSelectedSubject(unfinishedTarget.subject);
+    setSelectedTopicId(unfinishedTarget.topicId);
+    setSection("learn");
+    setLessonStartedAtMs(Date.now());
+  };
+
+  const handleOpenAssignment = async (assignment: WaecUnitAssignmentRecord) => {
+    setSelectedSubject(assignment.subject);
+    setSelectedTopicId(assignment.topicId);
+    if (assignment.status === "assigned") {
+      try {
+        const updated = await waecService.updateUnitAssignmentStatus(assignment.assignmentId, "in_progress");
+        setAssignments((prev) => prev.map((a) => (a.assignmentId === updated.assignmentId ? updated : a)));
+      } catch {
+        // Non-blocking
+      }
+    }
+    if (assignment.kind === "remediation") {
+      await handleLaunchRemediation([], assignment.subject, assignment.topicId);
+    } else {
+      setSection("learn");
+      setLessonStartedAtMs(Date.now());
+    }
+  };
+
+  const handleCompleteAssignment = async (assignmentId: string) => {
+    try {
+      const updated = await waecService.updateUnitAssignmentStatus(assignmentId, "completed");
+      setAssignments((prev) => prev.map((a) => (a.assignmentId === updated.assignmentId ? updated : a)));
+    } catch {
+      // Ignore
+    }
+  };
 
   return (
     <div className="space-y-5 max-w-6xl mx-auto">
@@ -419,6 +474,102 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
         </div>
       </div>
 
+      {/* Mastery Dashboard Overview + Continue Unfinished Unit */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs flex-1">
+            <div>
+              <span className="text-slate-500 block">Enrolled Subjects</span>
+              <strong className="text-sm font-extrabold text-slate-900 tabular-nums">
+                {subjects.length} Active
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-500 block">MOOS Proposed Tier</span>
+              <strong className="text-sm font-extrabold text-indigo-700">
+                {progress?.overallMasteryBand?.label || "Needs foundational support"}
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Syllabus Coverage</span>
+              <strong className="text-sm font-extrabold text-emerald-700 tabular-nums">
+                {progress?.syllabusCoveragePct ?? 0}% ({progress?.unitsCompletedCount ?? 0} units)
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Remediation Passed</span>
+              <strong className="text-sm font-extrabold text-slate-900 tabular-nums">
+                {progress?.reassessmentsPassedCount ?? 0} verified
+              </strong>
+            </div>
+          </div>
+
+          {unfinishedTarget && (
+            <button
+              type="button"
+              onClick={handleContinueUnfinishedUnit}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white cursor-pointer shrink-0"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>Continue Unfinished Unit</span>
+            </button>
+          )}
+        </div>
+
+        <p className="text-[11px] text-slate-500 border-t border-slate-100 pt-2">
+          {progress?.instructionalThresholdNote ||
+            "MOOS proposed instructional thresholds (<50% Needs foundational support, 50–69% Developing, 70–79% Approaching mastery, 80–89% Mastered, 90–100% Advanced mastery) — instructional benchmarks only, not official WAEC grades."}
+        </p>
+
+        {assignments.length > 0 && (
+          <div className="border-t border-slate-100 pt-3 space-y-2">
+            <p className="text-xs font-bold text-slate-900">
+              Teacher-Assigned Units &amp; Recommended Remediation ({assignments.filter((a) => a.status !== "completed").length} pending)
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+              {assignments.map((a) => (
+                <div
+                  key={a.assignmentId}
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-bold text-slate-900">
+                      {a.topicTitle} ·{" "}
+                      <span className="text-indigo-700">
+                        {a.kind === "remediation" ? "Recommended Remediation" : "Assigned Unit"}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      Status: <strong>{a.status}</strong>
+                      {a.dueDate ? ` · Due ${a.dueDate}` : ""}
+                      {a.note ? ` · ${a.note}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAssignment(a)}
+                      className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                    >
+                      {a.kind === "remediation" ? "Launch Remediation" : "Open Unit"}
+                    </button>
+                    {a.status !== "completed" && (
+                      <button
+                        type="button"
+                        onClick={() => handleCompleteAssignment(a.assignmentId)}
+                        className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 cursor-pointer"
+                      >
+                        Mark Completed
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* SECTION 1: SYLLABUS & STRUCTURED LESSONS */}
       {section === "learn" && activeSubjectDef && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -459,9 +610,10 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
                       <span className={state.colorClass}>{state.label}</span>
                     </div>
                     <p className="text-xs font-bold text-slate-900">{topic.title}</p>
-                    {tm && tm.attemptsCount > 0 && (
+                    {tm?.masteryBand && tm.attemptsCount > 0 && (
                       <p className="text-[11px] text-slate-500">
-                        Latest: {tm.latestAccuracyPct}% · Best: {tm.bestAccuracyPct}%
+                        {tm.masteryBand.label} · Latest: {tm.latestAccuracyPct}% · Best: {tm.bestAccuracyPct}%
+                        {tm.weaknessResolved ? " · Weakness Resolved" : ""}
                       </p>
                     )}
                   </button>
@@ -476,13 +628,18 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div className="space-y-1">
                   <p className="text-xs font-bold text-indigo-700">
-                    {activeTopicDef.unitCode} ·{" "}
+                    {activeSubjectDef.name} → {activeTopicDef.syllabusArea || "Core Syllabus"} → {activeTopicDef.unitCode} ·{" "}
                     {activeTopicDef.textbookProvenance
                       ? `${activeTopicDef.textbookProvenance.textbookTitle} (${activeTopicDef.textbookProvenance.educationalLevel})`
-                      : "SS3 Syllabus Topic"}
+                      : "SS3 Learning Unit"}
                   </p>
                   <h3 className="text-lg font-extrabold text-slate-900">{activeTopicDef.title}</h3>
                   <p className="text-xs text-slate-600">{activeTopicDef.overview}</p>
+                  {activeTopicDef.nigerianContext && (
+                    <p className="text-xs text-emerald-900 bg-emerald-50/70 border border-emerald-200 rounded-lg px-3 py-2 mt-1">
+                      <strong>Nigerian Context:</strong> {activeTopicDef.nigerianContext}
+                    </p>
+                  )}
                   {activeTopicDef.textbookProvenance && (
                     <p className="text-[11px] font-semibold text-emerald-800">
                       Author: {activeTopicDef.textbookProvenance.authorByline} · Imprint:{" "}
@@ -647,33 +804,43 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
                   </div>
                 )}
 
-              {/* Guided & Independent Textbook Practice Activities */}
-              {activeTopicDef.textbookProvenance &&
-                (activeTopicDef.textbookProvenance.guidedActivities.length > 0 ||
-                  activeTopicDef.textbookProvenance.independentPractice.length > 0) && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    {activeTopicDef.textbookProvenance.guidedActivities.length > 0 && (
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5">
-                        <p className="font-bold text-emerald-950">Guided Learning Activities</p>
-                        <ul className="list-disc pl-4 space-y-1 text-slate-700">
-                          {activeTopicDef.textbookProvenance.guidedActivities.map((act, idx) => (
-                            <li key={idx}>{act}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {activeTopicDef.textbookProvenance.independentPractice.length > 0 && (
-                      <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-1.5">
-                        <p className="font-bold text-indigo-950">Independent Practice Exercises</p>
-                        <ul className="list-disc pl-4 space-y-1 text-slate-700">
-                          {activeTopicDef.textbookProvenance.independentPractice.map((item, idx) => (
-                            <li key={idx}>{item}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
+              {/* Guided & Independent Practice (Native SS3 + Textbook Provenance) */}
+              {((activeTopicDef.guidedPracticePrompts && activeTopicDef.guidedPracticePrompts.length > 0) ||
+                (activeTopicDef.independentPracticeTasks && activeTopicDef.independentPracticeTasks.length > 0) ||
+                (activeTopicDef.textbookProvenance &&
+                  (activeTopicDef.textbookProvenance.guidedActivities.length > 0 ||
+                    activeTopicDef.textbookProvenance.independentPractice.length > 0))) && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {((activeTopicDef.guidedPracticePrompts?.length || 0) > 0 ||
+                    (activeTopicDef.textbookProvenance?.guidedActivities.length || 0) > 0) && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5">
+                      <p className="font-bold text-emerald-950">Guided Practice Activities</p>
+                      <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                        {(activeTopicDef.textbookProvenance?.guidedActivities.length
+                          ? activeTopicDef.textbookProvenance.guidedActivities
+                          : activeTopicDef.guidedPracticePrompts || []
+                        ).map((act, idx) => (
+                          <li key={idx}>{act}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {((activeTopicDef.independentPracticeTasks?.length || 0) > 0 ||
+                    (activeTopicDef.textbookProvenance?.independentPractice.length || 0) > 0) && (
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-1.5">
+                      <p className="font-bold text-indigo-950">Independent Practice Tasks</p>
+                      <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                        {(activeTopicDef.textbookProvenance?.independentPractice.length
+                          ? activeTopicDef.textbookProvenance.independentPractice
+                          : activeTopicDef.independentPracticeTasks || []
+                        ).map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Topic Revision Notes */}
               {activeTopicDef.textbookProvenance &&

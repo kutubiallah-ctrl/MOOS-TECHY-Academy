@@ -41,6 +41,8 @@ export const JambPracticeMode: React.FC<JambPracticeModeProps> = ({
   const [subtopic, setSubtopic] = useState<string>("ALL");
   const [count, setCount] = useState<number>(10);
   const [difficulty, setDifficulty] = useState<JambDifficulty | "mixed">("mixed");
+  const [questionType, setQuestionType] = useState<"all" | "original" | "licensed">("all");
+  const [examYear, setExamYear] = useState<string>("all");
   const [weakTopicsOnly, setWeakTopicsOnly] = useState<boolean>(initialWeakOnly);
 
   const [questions, setQuestions] = useState<JambQuestionRecord[]>([]);
@@ -85,7 +87,9 @@ export const JambPracticeMode: React.FC<JambPracticeModeProps> = ({
       subtopic: subtopic === "ALL" ? undefined : subtopic,
       count,
       difficulty,
-      weakTopicsOnly
+      weakTopicsOnly,
+      questionType,
+      examYear: examYear === "all" ? "all" : Number(examYear)
     });
     setLoading(false);
     if (res.error || res.questions.length === 0) {
@@ -274,6 +278,32 @@ export const JambPracticeMode: React.FC<JambPracticeModeProps> = ({
               <span>Prioritize Weak Topics</span>
             </label>
           </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Source Type</label>
+            <select
+              value={questionType}
+              onChange={(e) => setQuestionType(e.target.value as "all" | "original" | "licensed")}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none"
+            >
+              <option value="all">All Verified Sources</option>
+              <option value="original">MOOS Original Items</option>
+              <option value="licensed">Licensed Past Questions</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Exam Year (If Licensed)</label>
+            <input
+              type="number"
+              min={1978}
+              max={2026}
+              value={examYear === "all" ? "" : examYear}
+              onChange={(e) => setExamYear(e.target.value ? e.target.value : "all")}
+              placeholder="All Years (Optional e.g. 2019)"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none"
+            />
+          </div>
         </div>
 
         {errorMsg && (
@@ -401,6 +431,10 @@ export const JambPracticeMode: React.FC<JambPracticeModeProps> = ({
           <span className="capitalize">{currentQuestion.difficulty}</span>
           <span>·</span>
           <span className="font-mono text-slate-500">{currentQuestion.syllabusReference}</span>
+          <span>·</span>
+          <span className="text-slate-600">
+            {currentQuestion.examYear ? `Year ${currentQuestion.examYear}` : "Original"} · {currentQuestion.sourceReference}
+          </span>
           {sourceLabel === "offline_pack" && (
             <>
               <span>·</span>

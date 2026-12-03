@@ -50,6 +50,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "mth-quadratics-inequalities",
         subject: "mathematics",
         unitCode: "MTH-SS3-U1",
+        syllabusArea: "Algebraic Processes",
         title: "Quadratic Equations, Discriminants & Inequalities",
         order: 1,
         subtopics: [
@@ -65,6 +66,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         ],
         overview:
           "Mastery of quadratic structures underpins Paper 1 rapid factorization and Paper 2 graphical analysis.",
+        nigerianContext:
+          "Used in Nigerian WAEC SS3 word problems on rectangular compound fencing in Kano, commercial pricing breaks in Lagos markets, and projectile height thresholds.",
         lessonSections: [
           {
             heading: "1. Discriminant & Nature of Roots",
@@ -99,6 +102,14 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Always state the condition Δ = 0 explicitly to earn the method (M1) mark."
           }
         ],
+        guidedPracticePrompts: [
+          "Write down a, b, and c for 3x² + kx + 12 = 0, set Δ = 0, and solve for positive k.",
+          "Factorise x² - 5x - 14 ≤ 0 into critical points before sketching a sign table."
+        ],
+        independentPracticeTasks: [
+          "Given roots α and β of 2x² - 7x + 3 = 0, compute α² + β² and form an equation with roots 1/α and 1/β.",
+          "A rectangular cocoa drying yard is 4 m longer than it is wide with area at least 60 m². Set up and solve the inequality for its width."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Omitting the negative root when taking square roots of x² = c",
           "Applying zero-product property when RHS is non-zero",
@@ -110,6 +121,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "mth-circle-theorems",
         subject: "mathematics",
         unitCode: "MTH-SS3-U2",
+        syllabusArea: "Geometry & Mensuration",
         title: "Euclidean Geometry & Circle Theorems",
         order: 2,
         subtopics: [
@@ -124,6 +136,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         ],
         overview:
           "Circle geometry rewards precision: every numerical step in WAEC Paper 2 must cite the exact theorem reason.",
+        nigerianContext:
+          "Tested annually in WAEC WASSCE Paper 2 compulsory proofs involving roundabouts, circular water reservoirs, and surveyed estate arcs.",
         lessonSections: [
           {
             heading: "1. Central Angle & Cyclic Quadrilaterals",
@@ -156,6 +170,13 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Write geometric reasons in brackets after each calculation step."
           }
         ],
+        guidedPracticePrompts: [
+          "Mark the centre O and draw radii to chord endpoints before applying angle-at-centre = 2 × angle-at-circumference.",
+          "Identify which vertex touches the tangent line to pair the exterior tangent-chord angle cleanly."
+        ],
+        independentPracticeTasks: [
+          "Solve a cyclic quadrilateral problem with an exterior angle and cite every WAEC reason in brackets."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Assuming chords bisect angles without radii/perpendicularity proof",
           "Misidentifying which arc subtends the angle at the centre"
@@ -168,6 +189,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "mth-trigonometry-bearings",
         subject: "mathematics",
         unitCode: "MTH-SS3-U3",
+        syllabusArea: "Trigonometry & Spatial Bearings",
         title: "Trigonometry, Sine/Cosine Rules & Three-Figure Bearings",
         order: 3,
         subtopics: [
@@ -182,6 +204,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         ],
         overview:
           "Trigonometry & bearings frequently appear in WAEC Paper 2 as 8–12 mark structured spatial problems.",
+        nigerianContext:
+          "Models coastal shipping bearings from Apapa/Port Harcourt, telecom mast elevation angles in Abuja, and river-crossing survey triangles.",
         lessonSections: [
           {
             heading: "1. Selecting Sine vs Cosine Rule",
@@ -215,6 +239,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Sketch parallel North arrows at every turning vertex to preserve alternate/interior angles."
           }
         ],
+        guidedPracticePrompts: [
+          "Sketch parallel North lines at P and Q, label alternate angles, and determine whether SAS calls for Cosine Rule."
+        ],
+        independentPracticeTasks: [
+          "Compute distance and back bearing for a two-leg route from port A (048°, 15 km) then (138°, 20 km) to lighthouse C."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Treating obtuse-angle cosine as positive",
           "Using 2-digit bearing instead of 3-digit format (e.g. 45° instead of 045°)"
@@ -225,6 +255,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "mth-indices-logarithms-probability",
         subject: "mathematics",
         unitCode: "MTH-SS3-U4",
+        syllabusArea: "Number & Numeration · Statistics & Probability",
         title: "Indices, Logarithms, Sequences & Probability",
         order: 4,
         subtopics: [
@@ -240,6 +271,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         ],
         overview:
           "High-frequency foundation skills appearing in both Paper 1 MCQ and Paper 2 financial/growth questions.",
+        nigerianContext:
+          "Applies to compound savings schemes in Naira (₦), cooperative thrift geometric progressions, and WAEC probability draws without replacement.",
         lessonSections: [
           {
             heading: "1. Laws of Logarithms & Indices",
@@ -262,6 +295,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             finalAnswer: "x = 8",
             examinerTip: "Always verify your final exponent by substituting back into both sides."
           }
+        ],
+        guidedPracticePrompts: [
+          "Convert 4^(x+1) = 8^(x-1) to base 2 first, then equate exponents."
+        ],
+        independentPracticeTasks: [
+          "A basket holds 5 green and 3 red mangoes. Find the probability of picking two mangoes of different colours without replacement."
         ],
         frequentlyMisunderstoodConcepts: [
           "Assuming log(a + b) = log a + log b",
@@ -301,6 +340,16 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         defaultQuestionCount: 3,
         passingBenchmarkPct: 80,
         description: "Summary extraction in single grammatical sentences and grammatical analysis."
+      },
+      {
+        paperId: "eng-cumulative",
+        label: "Cumulative SS3 Mastery Simulation",
+        paperName: "Combined Assessment",
+        questionFormat: "mixed",
+        defaultDurationMinutes: 35,
+        defaultQuestionCount: 10,
+        passingBenchmarkPct: 80,
+        description: "Cumulative cross-topic WAEC English Paper 1, 2 & 3 assessment."
       }
     ],
     topics: [
@@ -308,6 +357,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "eng-concord-agreement",
         subject: "english_language",
         unitCode: "ENG-SS3-U1",
+        syllabusArea: "Grammar & Syntactic Structure",
         title: "Grammatical Concord & Complex Agreement Rules",
         order: 1,
         subtopics: [
@@ -322,6 +372,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         ],
         overview:
           "Concord errors represent the highest-yield question type in WAEC Paper 1 Structure sections.",
+        nigerianContext:
+          "Addresses common Nigerian classroom and formal editorial expressions such as 'The governor, together with his commissioners, is inspecting the bridge in Enugu.'",
         lessonSections: [
           {
             heading: "1. Parenthetical Phrases vs Coordinating 'And'",
@@ -346,6 +398,13 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Mentally bracket 'of ...' phrases before selecting singular vs plural verbs."
           }
         ],
+        guidedPracticePrompts: [
+          "Bracket every 'of ...' and 'as well as ...' phrase before choosing 'is/are' or 'has/have'.",
+          "Check proximity agreement for 'Neither the prefects nor the class captain ___ present'."
+        ],
+        independentPracticeTasks: [
+          "Write five WAEC-style sentences illustrating parenthetical, correlative, and collective noun concord rules."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Treating 'each of the students' as plural",
           "Treating 'information', 'equipment', or 'furniture' as countable plurals"
@@ -356,6 +415,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "eng-lexis-idioms-register",
         subject: "english_language",
         unitCode: "ENG-SS3-U2",
+        syllabusArea: "Lexis, Semantics & Academic Register",
         title: "Lexis, Contextual Register & Collocations",
         order: 2,
         subtopics: [
@@ -369,6 +429,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Select standard English prepositional pairings accurately."
         ],
         overview: "Builds precision in Paper 1 Lexis questions and formal essay diction.",
+        nigerianContext:
+          "Eliminates non-standard local transfers (e.g., 'cope up with', 'comprise of', 'discuss about') commonly penalised in WAEC English essays across Nigeria.",
         lessonSections: [
           {
             heading: "1. High-Frequency Prepositional Traps",
@@ -391,6 +453,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Memorise adjective-preposition pairs as unified chunks."
           }
         ],
+        guidedPracticePrompts: [
+          "Test each sentence with 'comprise' (no 'of') vs 'consist of', and 'conducive to' vs 'favourable to'."
+        ],
+        independentPracticeTasks: [
+          "Rewrite a 120-word Nigerian school-prefect speech replacing 8 colloquial expressions with formal WAEC register."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Using 'comprise of' instead of 'comprise' or 'consist of'",
           "Misusing 'cope up with' instead of 'cope with'"
@@ -401,6 +469,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "eng-summary-comprehension",
         subject: "english_language",
         unitCode: "ENG-SS3-U3",
+        syllabusArea: "Comprehension, Clauses & Summary Writing",
         title: "Comprehension Precision, Clauses & Summary Writing",
         order: 3,
         subtopics: [
@@ -414,6 +483,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         ],
         overview:
           "WAEC Paper 2 deducts heavy penalties for phrase-only summary answers and verbatim lifting.",
+        nigerianContext:
+          "Draws from West African civic, agricultural, and youth-development passages featured in WAEC Paper 2 Comprehension & Summary sections.",
         lessonSections: [
           {
             heading: "1. The Two-Part Grammatical Answer",
@@ -437,6 +508,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Check every summary point has a finite verb and stands as a complete sentence."
           }
         ],
+        guidedPracticePrompts: [
+          "Underline the finite verb inside the underlined expression first to confirm it is a clause rather than a phrase."
+        ],
+        independentPracticeTasks: [
+          "Condense a 250-word passage on Nigerian renewable mini-grids into three numbered complete sentences without verbatim copying."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Submitting bullet fragments instead of complete sentences in WAEC Summary",
           "Calling an adverbial clause 'qualifying' instead of 'modifying' a verb"
@@ -447,6 +524,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "eng-oral-stress-phonology",
         subject: "english_language",
         unitCode: "ENG-SS3-U4",
+        syllabusArea: "Oral English & Phonology",
         title: "Oral English: Emphatic Stress, Word Stress & Phonemes",
         order: 4,
         subtopics: [
@@ -459,6 +537,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Identify the exact question answered by an emphatically stressed word."
         ],
         overview: "Structured rules make Oral English Paper 3 predictable and high-scoring.",
+        nigerianContext:
+          "Targets phoneme contrasts (/θ/ vs /t/, /ð/ vs /d/, /ʃ/ vs /tʃ/) and suffix stress shifts that challenge Nigerian English speakers in WAEC Paper 3.",
         lessonSections: [
           {
             heading: "1. Emphatic Stress Question Matching",
@@ -481,12 +561,18 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Suffixes -ic, -tion, and -ity almost always pull stress onto the syllable immediately before them."
           }
         ],
+        guidedPracticePrompts: [
+          "Mark primary stress before '-ic', '-tion', and '-ity' on: democratic, information, electricity, photography."
+        ],
+        independentPracticeTasks: [
+          "Create 4 emphatic-stress questions contrasting subject, verb, place, and time for 'Amina travelled to Kaduna by train'."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Repeating the capitalised word inside the answer option for emphatic stress",
           "Confusing vowel length pairs (/iː/ vs /ɪ/)"
         ],
         linkedCurriculumUnitIds: ["unit-eng-comprehension-1"]
-      }
+      },
     ]
   },
   {
@@ -519,6 +605,16 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         defaultQuestionCount: 3,
         passingBenchmarkPct: 80,
         description: "Multi-step derivations and numerical problems with SI unit marking schemes."
+      },
+      {
+        paperId: "phy-cumulative",
+        label: "Cumulative SS3 Mastery Simulation",
+        paperName: "Combined Assessment",
+        questionFormat: "mixed",
+        defaultDurationMinutes: 40,
+        defaultQuestionCount: 10,
+        passingBenchmarkPct: 80,
+        description: "Cumulative cross-topic WAEC Physics Paper 1 & 2 assessment."
       }
     ],
     topics: [
@@ -526,6 +622,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "phy-kinematics-projectiles",
         subject: "physics",
         unitCode: "PHY-SS3-U1",
+        syllabusArea: "Mechanics & Dynamics",
         title: "Kinematics, Newton's Laws & Projectile Motion",
         order: 1,
         subtopics: [
@@ -540,6 +637,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         ],
         overview:
           "Mechanics represents roughly 30% of marks in WAEC Physics Paper 1 and Paper 2 Section B.",
+        nigerianContext:
+          "Contextualises SUVAT and projectile calculations around sports throws, dam spillways (Kainji), and crane hoisting dynamics with g = 10 m/s².",
         lessonSections: [
           {
             heading: "1. Independence of Projectile Axes",
@@ -565,6 +664,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Always state g = 10 m/s² and write the SI unit (m) on the final line."
           }
         ],
+        guidedPracticePrompts: [
+          "Resolve initial velocity into u_x = u cosθ and u_y = u sinθ before touching any time-of-flight formula."
+        ],
+        independentPracticeTasks: [
+          "Calculate range, maximum height, and total time of flight for a javelin thrown at 25 m/s at 37° (sin 37° = 0.6, cos 37° = 0.8, g = 10 m/s²)."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Assuming speed is zero at maximum height (horizontal velocity u cosθ remains non-zero)",
           "Confusing scalar distance with vector displacement"
@@ -575,6 +680,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "phy-waves-optics",
         subject: "physics",
         unitCode: "PHY-SS3-U2",
+        syllabusArea: "Waves, Sound & Optics",
         title: "Waves, Sound & Geometrical Optics",
         order: 2,
         subtopics: [
@@ -589,6 +695,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         ],
         overview:
           "Optics & Waves bridge conceptual diagrams with exact trigonometric and reciprocal algebra.",
+        nigerianContext:
+          "Prepares candidates for WAEC Paper 3 ray-box/optical-pin practicals, apparent depth in swimming pools, and closed-pipe resonance tubes.",
         lessonSections: [
           {
             heading: "1. Thin Lens & Sign Convention",
@@ -613,6 +721,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Total internal reflection occurs ONLY when travelling from optically denser to less dense medium at i > c."
           }
         ],
+        guidedPracticePrompts: [
+          "Always verify real-is-positive signs for f and v before finding common denominators for 1/v = 1/f - 1/u."
+        ],
+        independentPracticeTasks: [
+          "An object placed 12 cm from a converging lens of focal length 15 cm forms an image. Calculate image distance, magnification, and nature."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Forgetting to invert 1/v to solve for v",
           "Applying sin i / sin r upside down when light exits glass into air"
@@ -623,6 +737,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "phy-electricity-circuits",
         subject: "physics",
         unitCode: "PHY-SS3-U3",
+        syllabusArea: "Electricity & Fields",
         title: "Current Electricity, EMF, Internal Resistance & Circuits",
         order: 3,
         subtopics: [
@@ -636,6 +751,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Analyse mixed series-parallel resistor networks systematically."
         ],
         overview: "Essential for both Paper 2 circuit analysis and Paper 3 Ohm's Law practical plots.",
+        nigerianContext:
+          "Connects E = I(R + r) to potentiometer/metre-bridge lab circuits and NECO/WAEC household kWh electricity billing in Naira.",
         lessonSections: [
           {
             heading: "1. Internal Resistance & Terminal Voltage",
@@ -661,6 +778,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Cross-check: lost volts Ir = 0.5 × 0.5 = 0.25 V; 2.75 + 0.25 = 3.0 V."
           }
         ],
+        guidedPracticePrompts: [
+          "Collapse parallel resistors first using 1/R_p = 1/R1 + 1/R2 before adding internal resistance r."
+        ],
+        independentPracticeTasks: [
+          "A 2.0 kW water heater runs 4 hours daily for 30 days at ₦68/kWh. Compute total electrical energy in kWh and monthly bill."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Mixing up parallel resistor (1/R) and parallel capacitor (C_total = C1 + C2) rules"
         ],
@@ -672,6 +795,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "phy-electromagnetism-atomic",
         subject: "physics",
         unitCode: "PHY-SS3-U4",
+        syllabusArea: "Electromagnetism & Modern Physics",
         title: "Electromagnetism, Transformers & Radioactivity",
         order: 4,
         subtopics: [
@@ -684,6 +808,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Balance alpha/beta nuclear equations and compute remaining mass after n half-lives."
         ],
         overview: "High-yield SS3 modern physics topics tested reliably in Paper 1 & 2.",
+        nigerianContext:
+          "Links step-up/step-down grid transmission transformers across Nigeria (330 kV lines) and medical radioisotope decay calculations.",
         lessonSections: [
           {
             heading: "1. Nuclear Decay & Half-Life",
@@ -708,12 +834,18 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Read carefully whether the question asks for mass REMAINING or mass DECAYED (64 - 4 = 60 g)."
           }
         ],
+        guidedPracticePrompts: [
+          "Divide elapsed time by T_1/2 first to get integer half-lives n, then distinguish N_remaining from N_decayed."
+        ],
+        independentPracticeTasks: [
+          "An 80%-efficient transformer steps down 240 V to 24 V delivering 4.0 A to a secondary load. Calculate the primary current."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Confusing remaining fraction with decayed fraction",
           "Inverting transformer voltage-turns ratio"
         ],
         linkedCurriculumUnitIds: ["unit-phy-waves-1"]
-      }
+      },
     ]
   },
   {
@@ -746,6 +878,16 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         defaultQuestionCount: 3,
         passingBenchmarkPct: 80,
         description: "Volumetric titration calculations and electrolysis Faraday problems."
+      },
+      {
+        paperId: "chm-cumulative",
+        label: "Cumulative SS3 Mastery Simulation",
+        paperName: "Combined Assessment",
+        questionFormat: "mixed",
+        defaultDurationMinutes: 40,
+        defaultQuestionCount: 10,
+        passingBenchmarkPct: 80,
+        description: "Cumulative cross-topic WAEC Chemistry Paper 1 & 2 assessment."
       }
     ],
     topics: [
@@ -753,6 +895,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "chm-mole-titration",
         subject: "chemistry",
         unitCode: "CHM-SS3-U1",
+        syllabusArea: "Quantitative & Volumetric Chemistry",
         title: "Mole Concept, Stoichiometry & Volumetric Titration",
         order: 1,
         subtopics: [
@@ -765,6 +908,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Convert between mass concentration (g/dm³) and molar concentration (mol/dm³)."
         ],
         overview: "Forms the mathematical backbone of WAEC Chemistry Paper 2 & Paper 3 Practical.",
+        nigerianContext:
+          "Directly mirrors WAEC Chemistry Paper 3 volumetric titration against Na₂CO₃ / NaOH using methyl orange or phenolphthalein indicators.",
         lessonSections: [
           {
             heading: "1. Volumetric Analysis Equation",
@@ -790,6 +935,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Write the balanced equation first so n_A and n_B are unmistakable."
           }
         ],
+        guidedPracticePrompts: [
+          "Write the balanced neutralisation equation and circle stoichiometric coefficients n_A and n_B before substituting titres."
+        ],
+        independentPracticeTasks: [
+          "5.3 g of anhydrous Na₂CO₃ (M = 106) is dissolved in 500 cm³ of solution. Calculate its molarity and volume of 0.20 M HCl needed to neutralise 25.0 cm³."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Treating molar mass of O₂ gas as 16 g/mol instead of 32 g/mol",
           "Omitting mole ratio n_A/n_B in acid-base titration"
@@ -800,6 +951,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "chm-redox-electrolysis",
         subject: "chemistry",
         unitCode: "CHM-SS3-U2",
+        syllabusArea: "Electrochemistry & Redox",
         title: "Redox Reactions & Faraday's Laws of Electrolysis",
         order: 2,
         subtopics: [
@@ -812,6 +964,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Calculate mass or gas volume liberated during electrolysis using Q = It and 1 F = 96,500 C."
         ],
         overview: "Core SS3 physical chemistry topic appearing consistently in WAEC theory.",
+        nigerianContext:
+          "Connects industrial copper electro-refining, aluminium smelting (IKORODU/ALSCON examples), and WAEC qualitative KMnO₄/K₂Cr₂O₇ colour changes.",
         lessonSections: [
           {
             heading: "1. OIL RIG & Electrolysis Charge",
@@ -838,6 +992,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Always verify the ion charge z (Cu²⁺ → 2, Ag⁺ → 1, Al³⁺ → 3)."
           }
         ],
+        guidedPracticePrompts: [
+          "Always convert time to seconds first, then divide Q by (z × 96,500) to obtain moles of metal."
+        ],
+        independentPracticeTasks: [
+          "Determine the oxidation state of Cr in Cr₂O₇²⁻ and Mn in MnO₄⁻, then identify the oxidising and reducing agents in acidified Fe²⁺ + MnO₄⁻."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Calling the substance reduced the reducing agent (it is actually the oxidising agent)",
           "Using z = 1 instead of ionic charge z in Faraday calculations"
@@ -848,6 +1008,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "chm-equilibrium-kinetics",
         subject: "chemistry",
         unitCode: "CHM-SS3-U3",
+        syllabusArea: "Chemical Kinetics & Equilibrium",
         title: "Rates of Reaction, Equilibrium & Le Chatelier's Principle",
         order: 3,
         subtopics: [
@@ -861,6 +1022,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Explain why catalysts speed up equilibrium attainment without altering Kc or yield."
         ],
         overview: "Industrial processes like Haber and Contact Processes test Le Chatelier reasoning.",
+        nigerianContext:
+          "Applies equilibrium optimisation to Nigerian fertiliser plants (ammonia/urea synthesis in Eleme & Onne) and sulfuric acid Contact process kinetics.",
         lessonSections: [
           {
             heading: "1. Le Chatelier & Pressure Shifts",
@@ -885,6 +1048,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "State BOTH gas mole totals explicitly when justifying pressure shifts."
           }
         ],
+        guidedPracticePrompts: [
+          "Count ONLY gaseous species (g) on left vs right before predicting any pressure shift."
+        ],
+        independentPracticeTasks: [
+          "Explain why the Haber Process uses a compromise temperature of 450°C and finely divided iron catalyst despite ΔH < 0."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Thinking catalysts increase equilibrium yield",
           "Including pure solids/liquids inside Kc expressions"
@@ -895,6 +1064,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "chm-organic-chemistry",
         subject: "chemistry",
         unitCode: "CHM-SS3-U4",
+        syllabusArea: "Organic & Industrial Chemistry",
         title: "Organic Chemistry: Homologous Series, Isomerism & Reactions",
         order: 4,
         subtopics: [
@@ -907,6 +1077,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Name esters from parent alkanoic acid and alkanol accurately."
         ],
         overview: "High-scoring SS3 organic chemistry unit connecting structure to chemical tests.",
+        nigerianContext:
+          "Links hydrocarbon cracking of Nigerian crude fractions, palm-oil saponification with caustic soda, and laboratory esterification scents.",
         lessonSections: [
           {
             heading: "1. Esterification Naming Convention",
@@ -930,11 +1102,17 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Always put the alcohol-derived alkyl group FIRST."
           }
         ],
+        guidedPracticePrompts: [
+          "Circle the -OH from the acid/alkanol pair and name the alcohol's alkyl chain first."
+        ],
+        independentPracticeTasks: [
+          "Contrast chemical observations when butane vs but-1-ene is bubbled through bromine water and acidified KMnO₄."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Confusing substitution (alkanes) with addition (alkenes)"
         ],
         linkedCurriculumUnitIds: ["unit-chm-bonding-1"]
-      }
+      },
     ]
   },
   {
@@ -967,6 +1145,16 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         defaultQuestionCount: 3,
         passingBenchmarkPct: 80,
         description: "Punnett square genetic crosses, kidney osmoregulation, and photosynthesis pathways."
+      },
+      {
+        paperId: "bio-cumulative",
+        label: "Cumulative SS3 Mastery Simulation",
+        paperName: "Combined Assessment",
+        questionFormat: "mixed",
+        defaultDurationMinutes: 40,
+        defaultQuestionCount: 10,
+        passingBenchmarkPct: 80,
+        description: "Cumulative cross-topic WAEC Biology Paper 1 & 2 assessment."
       }
     ],
     topics: [
@@ -974,6 +1162,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "bio-genetics-inheritance",
         subject: "biology",
         unitCode: "BIO-SS3-U1",
+        syllabusArea: "Genetics, Variation & Continuity",
         title: "Genetics, Mendelian Crosses, Sex Linkage & DNA",
         order: 1,
         subtopics: [
@@ -987,6 +1176,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Explain why X-linked recessive traits appear more frequently in males than females."
         ],
         overview: "Genetics is a mainstay 15–20 mark structured question in WAEC Biology Paper 2.",
+        nigerianContext:
+          "Addresses sickle-cell trait inheritance (Hb^A Hb^S × Hb^A Hb^S genetic counselling in Nigeria) alongside ABO blood-group codominance.",
         lessonSections: [
           {
             heading: "1. Monohybrid Ratios vs Test Cross",
@@ -1011,6 +1202,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Read carefully whether the denominator is 'all children' or 'sons/daughters' specifically."
           }
         ],
+        guidedPracticePrompts: [
+          "List parental genotypes, encircle gametes cleanly, then complete all 4 cells of the Punnett grid."
+        ],
+        independentPracticeTasks: [
+          "Draw a full genetic cross for two sickle-cell carrier parents (Hb^A Hb^S × Hb^A Hb^S) stating phenotypic and genotypic probabilities."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Confusing genotypic (1:2:1) and phenotypic (3:1) ratios",
           "Assuming carrier females express recessive X-linked disorders"
@@ -1023,6 +1220,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "bio-cell-respiration-photosynthesis",
         subject: "biology",
         unitCode: "BIO-SS3-U2",
+        syllabusArea: "Organisation & Cellular Energetics",
         title: "Cell Organelles, Osmosis, Photosynthesis & Respiration",
         order: 2,
         subtopics: [
@@ -1035,6 +1233,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Compare ATP yield and end-products of aerobic vs anaerobic respiration."
         ],
         overview: "Foundational cellular physiology linking microscopy to energy biochemistry.",
+        nigerianContext:
+          "Relates osmosis to yam/pawpaw cylinder practicals in WAEC Paper 3 and palm-wine yeast anaerobic fermentation.",
         lessonSections: [
           {
             heading: "1. Plant vs Animal Cells in Hypotonic Solutions",
@@ -1058,6 +1258,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Never state that mammalian muscle produces ethanol or carbon dioxide during anaerobic fatigue."
           }
         ],
+        guidedPracticePrompts: [
+          "Compare outside solute concentration vs cell sap water potential before predicting direction of osmosis."
+        ],
+        independentPracticeTasks: [
+          "Predict mass change and texture of raw potato strips placed in distilled water vs 20% sucrose solution after 45 minutes."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Claiming animal muscle anaerobic respiration releases CO₂",
           "Confusing xylem (water upward) with phloem (translocation of sugars bidirectionally)"
@@ -1068,6 +1274,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "bio-transport-homeostasis",
         subject: "biology",
         unitCode: "BIO-SS3-U3",
+        syllabusArea: "Transport, Excretion & Coordination",
         title: "Transport Systems, Excretion & Homeostasis",
         order: 3,
         subtopics: [
@@ -1081,6 +1288,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Explain selective reabsorption and ADH feedback in the nephron."
         ],
         overview: "High-frequency physiological systems section in Paper 1 and Paper 2.",
+        nigerianContext:
+          "Explains ADH osmoregulation during Harmattan dehydration in northern Nigeria and mammalian heart valves in WAEC Paper 3 specimens.",
         lessonSections: [
           {
             heading: "1. ADH & Water Balance Feedback",
@@ -1103,6 +1312,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             examinerTip: "Mention BOTH systemic distance/pressure and pulmonary contrast for full marks."
           }
         ],
+        guidedPracticePrompts: [
+          "Trace glucose, urea, and plasma proteins from the glomerulus through Bowman's capsule and proximal convoluted tubule."
+        ],
+        independentPracticeTasks: [
+          "Explain how insulin and glucagon maintain homeostatic blood glucose levels after a carbohydrate meal vs overnight fasting."
+        ],
         frequentlyMisunderstoodConcepts: [
           "Assuming all arteries carry oxygenated blood (pulmonary artery carries deoxygenated blood)"
         ],
@@ -1112,6 +1327,7 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
         topicId: "bio-ecology-nutrient-cycles",
         subject: "biology",
         unitCode: "BIO-SS3-U4",
+        syllabusArea: "Ecology & Nutrient Cycling",
         title: "Ecology, Food Webs, Nitrogen Cycle & Conservation",
         order: 4,
         subtopics: [
@@ -1124,6 +1340,8 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
           "Estimate population size using Lincoln Index (N = M×C / R)."
         ],
         overview: "Connects quantitative ecological fieldwork to biogeochemical nutrient cycling.",
+        nigerianContext:
+          "Examines Guinea/Sudan savanna vs mangrove swamp biomes, cowpea/groundnut Rhizobium root-nodule symbiosis, and Lake Chad fish population sampling.",
         lessonSections: [
           {
             heading: "1. Nitrogen Cycle Bacteria",
@@ -1146,6 +1364,12 @@ export const WAEC_INITIAL_SUBJECTS: WaecSubjectDefinition[] = [
             finalAnswer: "250 fish",
             examinerTip: "State key assumption: no migration, birth/death, or tag loss between samples."
           }
+        ],
+        guidedPracticePrompts: [
+          "Separate nitrogen fixation (N2 → NH4+) from nitrification (NH4+ → NO2- → NO3-) by writing chemical forms next to each bacterium."
+        ],
+        independentPracticeTasks: [
+          "Given 20,000 kJ at primary producer level in a savanna grassland, compute energy reaching tertiary consumers under the 10% trophic transfer rule."
         ],
         frequentlyMisunderstoodConcepts: [
           "Thinking energy recycles like carbon/nitrogen (energy flows unidirectionally and dissipates as heat)"

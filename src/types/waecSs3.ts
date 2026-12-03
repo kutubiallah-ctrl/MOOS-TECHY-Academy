@@ -36,6 +36,22 @@ export type WaecMasteryStatus =
   | "reassessment_pending"
   | "mastered";
 
+export type WaecMasteryBandId =
+  | "needs_foundational_support"
+  | "developing"
+  | "approaching_mastery"
+  | "mastered"
+  | "advanced_mastery";
+
+export interface WaecMasteryBandInfo {
+  bandId: WaecMasteryBandId;
+  label: string;
+  scoreRangeLabel: string;
+  instructionalGuidance: string;
+  isProposedInstructionalBenchmark: true;
+  disclaimer: string;
+}
+
 export type WaecReportIssueType =
   | "wrong_answer_key"
   | "ambiguous_wording"
@@ -90,13 +106,17 @@ export interface WaecTopicDefinition {
   topicId: string;
   subject: WaecSubjectId;
   unitCode: string;
+  syllabusArea?: string;
   title: string;
   order: number;
   subtopics: string[];
   learningObjectives: string[];
   overview: string;
+  nigerianContext?: string;
   lessonSections: WaecLessonSection[];
   workedExamples: WaecWorkedExample[];
+  guidedPracticePrompts?: string[];
+  independentPracticeTasks?: string[];
   frequentlyMisunderstoodConcepts: string[];
   visualDiagramSvg?: string;
   visualDiagramCaption?: string;
@@ -180,6 +200,8 @@ export interface WaecQuestionRecord {
   misconceptionTag?: string;
   linkedUnitId?: string;
   linkedSkillId?: string;
+  licenseReference?: string;
+  importBatchId?: string;
   version: number;
   versionHistory: WaecQuestionVersionSnapshot[];
   createdBy: string;
@@ -425,6 +447,8 @@ export interface WaecTopicMasteryRecord {
   reassessmentPassed: boolean;
   reassessmentAttempts: number;
   masteryStatus: WaecMasteryStatus;
+  masteryBand?: WaecMasteryBandInfo;
+  weaknessResolved?: boolean;
   learningTimeSeconds: number;
   lastAssessedAt: string | null;
   masteredAt: string | null;
@@ -445,10 +469,16 @@ export interface WaecSubjectProgressSummary {
 export interface WaecLearnerProgress {
   accountEmail: string;
   masteryThresholdPct: number;
+  instructionalThresholdNote?: string;
   totalLearningTimeSeconds: number;
   totalQuestionsAttempted: number;
   totalQuestionsCorrect: number;
   overallAccuracyPct: number;
+  overallMasteryBand?: WaecMasteryBandInfo;
+  syllabusCoveragePct?: number;
+  unitsCompletedCount?: number;
+  lastAccessedSubject?: WaecSubjectId | null;
+  lastAccessedTopicId?: string | null;
   improvementTrendPct: number;
   remediationsCompletedCount: number;
   reassessmentsPassedCount: number;
@@ -480,6 +510,63 @@ export interface WaecLearnerProgress {
   }>;
   recommendedRevisionTopicIds: string[];
   updatedAt: string;
+}
+
+export interface WaecUnitAssignmentRecord {
+  assignmentId: string;
+  studentEmail: string;
+  assignedByEmail: string;
+  assignedByName: string;
+  subject: WaecSubjectId;
+  topicId: string;
+  topicTitle: string;
+  kind: "learning_unit" | "remediation";
+  note: string;
+  dueDate?: string;
+  status: "assigned" | "in_progress" | "completed";
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+}
+
+export interface WaecCohortTopicDifficulty {
+  topicId: string;
+  subject: WaecSubjectId;
+  topicTitle: string;
+  learnersAssessed: number;
+  learnersNeedingRemediation: number;
+  averageAccuracyPct: number;
+  commonMisconception?: string;
+}
+
+export interface WaecCohortLearnerRow {
+  accountEmail: string;
+  overallAccuracyPct: number;
+  overallMasteryBand: WaecMasteryBandInfo;
+  masteredTopicsCount: number;
+  needsRemediationCount: number;
+  remediationsCompletedCount: number;
+  reassessmentsPassedCount: number;
+  improvementTrendPct: number;
+  weakTopicIds: string[];
+  updatedAt: string;
+}
+
+export interface WaecTeacherCohortAnalytics {
+  totalTrackedLearners: number;
+  averageAccuracyPct: number;
+  totalMasteredUnits: number;
+  totalPendingRemediations: number;
+  subjectBreakdowns: Array<{
+    subject: WaecSubjectId;
+    subjectName: string;
+    averageAccuracyPct: number;
+    masteredUnitsCount: number;
+    remediationQueueCount: number;
+  }>;
+  commonDifficulties: WaecCohortTopicDifficulty[];
+  learnerRows: WaecCohortLearnerRow[];
+  instructionalThresholdNote: string;
 }
 
 export interface WaecQuestionReport {

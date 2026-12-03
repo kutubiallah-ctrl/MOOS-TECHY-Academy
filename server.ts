@@ -9,6 +9,7 @@ import { openAiArchitectAdapter } from "./src/services/openAiArchitectAdapter";
 import { serverAuthGovernance, AuthenticatedRequest } from "./server/authGovernance";
 import { serverJambEngine } from "./server/jambEngine";
 import { serverWaecEngine } from "./server/waecEngine";
+import { serverSourcingRegistry } from "./server/sourcingRegistry";
 import type { JambSubjectId } from "./src/types/jambCbt";
 import type { WaecSubjectId } from "./src/types/waecSs3";
 
@@ -1620,6 +1621,69 @@ app.get("/api/waec/migrations/:migrationId/reconcile", serverAuthGovernance.auth
   const result = serverWaecEngine.getMigrationReconciliation(
     req.authSession!,
     req.params.migrationId
+  );
+  return res.status(result.statusCode).json(result);
+});
+
+// =========================================================================
+// AUTHORISED PAST-QUESTION SOURCING & PROVENANCE WORKFLOW (/api/sourcing/*)
+// =========================================================================
+
+app.get("/api/sourcing/catalog", serverAuthGovernance.authenticateRequest, (_req: AuthenticatedRequest, res: Response) => {
+  const result = serverSourcingRegistry.getCatalog();
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/sourcing/batches", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverSourcingRegistry.listBatches(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/sourcing/import", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverSourcingRegistry.importBatch(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/sourcing/batches/:batchId/verify-rights", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverSourcingRegistry.verifyBatchRights(req.authSession!, req.params.batchId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/sourcing/batches/:batchId/approve-items", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverSourcingRegistry.approveBatchItems(req.authSession!, req.params.batchId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+// =========================================================================
+// WAEC TEACHER COHORT ANALYTICS & UNIT ASSIGNMENT WORKFLOWS
+// =========================================================================
+
+app.get("/api/waec/teacher/analytics", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getTeacherCohortAnalytics(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/teacher/learners", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverAuthGovernance.listLearnersForStaff(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/assignments", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const studentEmail = typeof req.query.studentEmail === "string" ? req.query.studentEmail : undefined;
+  const result = serverWaecEngine.listUnitAssignments(req.authSession!, { studentEmail });
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/assignments", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.createUnitAssignment(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/waec/assignments/:assignmentId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.updateUnitAssignmentStatus(
+    req.authSession!,
+    req.params.assignmentId,
+    req.body?.status
   );
   return res.status(result.statusCode).json(result);
 });

@@ -336,6 +336,8 @@ class JambCbtClientService {
     count: number;
     difficulty?: JambDifficulty | "mixed";
     weakTopicsOnly?: boolean;
+    examYear?: number | "all";
+    questionType?: "original" | "licensed" | "all";
   }): Promise<{ questions: JambQuestionRecord[]; source: "server" | "offline_pack"; error?: string }> {
     if (this.isOnline()) {
       try {
@@ -371,6 +373,14 @@ class JambCbtClientService {
     }
     if (params.subtopic && params.subtopic !== "ALL") {
       pool = pool.filter((q) => q.subtopic === params.subtopic);
+    }
+    if (params.questionType && params.questionType !== "all") {
+      const byType = pool.filter((q) => q.questionType === params.questionType);
+      if (byType.length > 0) pool = byType;
+    }
+    if (params.examYear && params.examYear !== "all") {
+      const byYear = pool.filter((q) => q.examYear === Number(params.examYear));
+      if (byYear.length > 0) pool = byYear;
     }
     if (params.difficulty && params.difficulty !== "mixed") {
       const sub = pool.filter((q) => q.difficulty === params.difficulty);

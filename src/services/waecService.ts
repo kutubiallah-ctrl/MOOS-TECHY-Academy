@@ -27,7 +27,9 @@ import type {
   WaecRemediationPackage,
   WaecReportIssueType,
   WaecSubjectDefinition,
-  WaecSubjectId
+  WaecSubjectId,
+  WaecTeacherCohortAnalytics,
+  WaecUnitAssignmentRecord
 } from "../types/waecSs3";
 
 export interface WaecSyllabusResponse {
@@ -201,6 +203,21 @@ class WaecSs3ClientService {
         active: Boolean(data.active),
         stem: String(data.stem || "").slice(0, 5000),
         ownerUid: uid,
+        updatedAt: String(data.updatedAt || cloudSyncedAt).slice(0, 64),
+        cloudSyncedAt
+      };
+    } else if (collectionName === "waecUnitAssignments") {
+      payload = {
+        assignmentId: String(data.assignmentId || safeId).slice(0, 128),
+        studentEmail: String(data.studentEmail || "").slice(0, 255),
+        ownerUid: uid,
+        assignedByEmail: String(data.assignedByEmail || "").slice(0, 255),
+        subject: String(data.subject || "").slice(0, 64),
+        topicId: String(data.topicId || "").slice(0, 128),
+        assignmentType: String(data.kind || "learning_unit").slice(0, 32),
+        status: String(data.status || "assigned").slice(0, 32),
+        note: String(data.note || "").slice(0, 1000),
+        createdAt: String(data.createdAt || cloudSyncedAt).slice(0, 64),
         updatedAt: String(data.updatedAt || cloudSyncedAt).slice(0, 64),
         cloudSyncedAt
       };
@@ -564,6 +581,60 @@ class WaecSs3ClientService {
         body: JSON.stringify({ resolutionNote })
       }
     );
+  }
+
+  // =========================================================================
+  // TEACHER COHORT ANALYTICS & STUDENT UNIT / REMEDIATION ASSIGNMENTS
+  // =========================================================================
+
+  public async getTeacherCohortAnalytics(): Promise<WaecTeacherCohortAnalytics> {
+    const res = await this.apiRequest<{ analytics: WaecTeacherCohortAnalytics }>("/api/waec/teacher/analytics");
+    return res.analytics;
+  }
+
+  public async listLearnersForStaff(): Promise<
+    Array<{ email: string; fullName: string; role: string; status: string; targetLevel?: string }>
+  > {
+    const res = await this.apiRequest<{
+      learners: Array<{ email: string; fullName: string; role: string; status: string; targetLevel?: string }>;
+    }>("/api/waec/teacher/learners");
+    return res.learners;
+  }
+
+  public async listUnitAssignments(studentEmail?: string): Promise<WaecUnitAssignmentRecord[]> {
+    const qs = studentEmail ? `?studentEmail=${encodeURIComponent(studentEmail)}` : "";
+    const res = await this.apiRequest<{ assignments: WaecUnitAssignmentRecord[] }>(`/api/waec/assignments${qs}`);
+    return res.assignments;
+  }
+
+  public async createUnitAssignment(body: {
+    studentEmail: string;
+    subject: WaecSubjectId;
+    topicId: string;
+    kind?: "learning_unit" | "remediation";
+    note?: string;
+    dueDate?: string;
+  }): Promise<WaecUnitAssignmentRecord> {
+    const res = await this.apiRequest<{ assignment: WaecUnitAssignmentRecord }>("/api/waec/assignments", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+    this.mirrorToFirestore("waecUnitAssignments", res.assignment.assignmentId, res.assignment).catch(() => {});
+    return res.assignment;
+  }
+
+  public async updateUnitAssignmentStatus(
+    assignmentId: string,
+    status: "assigned" | "in_progress" | "completed"
+  ): Promise<WaecUnitAssignmentRecord> {
+    const res = await this.apiRequest<{ assignment: WaecUnitAssignmentRecord }>(
+      `/api/waec/assignments/${encodeURIComponent(assignmentId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status })
+      }
+    );
+    return res.assignment;
   }
 }
 

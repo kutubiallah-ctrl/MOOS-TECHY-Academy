@@ -1,16 +1,21 @@
 import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  BarChart3,
   BookMarked,
   CheckCircle2,
   Database,
   FileWarning,
   Loader2,
   Plus,
+  Send,
   ShieldCheck,
+  Upload,
+  Users,
   XCircle
 } from "lucide-react";
 import { TextbookMigrationRegisterPanel } from "./TextbookMigrationRegisterPanel";
+import { PastQuestionSourcingPanel } from "../sourcing/PastQuestionSourcingPanel";
 import type {
   WaecOptionKey,
   WaecPermissionStatus,
@@ -19,19 +24,36 @@ import type {
   WaecQuestionRecord,
   WaecQuestionReport,
   WaecSubjectDefinition,
-  WaecSubjectId
+  WaecSubjectId,
+  WaecTeacherCohortAnalytics,
+  WaecUnitAssignmentRecord
 } from "../../types/waecSs3";
 import { WAEC_CLASSIFICATION_LABELS } from "../../types/waecSs3";
 import { waecService } from "../../services/waecService";
 
 export const WaecTeacherStudioTab: React.FC = () => {
-  const [subView, setSubView] = useState<"bank" | "reports" | "migrations">("bank");
+  const [subView, setSubView] = useState<"bank" | "sourcing" | "cohort" | "reports" | "migrations">("bank");
   const [subjects, setSubjects] = useState<WaecSubjectDefinition[]>([]);
   const [questions, setQuestions] = useState<WaecQuestionRecord[]>([]);
   const [reports, setReports] = useState<WaecQuestionReport[]>([]);
+  const [cohortAnalytics, setCohortAnalytics] = useState<WaecTeacherCohortAnalytics | null>(null);
+  const [staffLearners, setStaffLearners] = useState<
+    Array<{ email: string; fullName: string; role: string; status: string; targetLevel?: string }>
+  >([]);
+  const [assignments, setAssignments] = useState<WaecUnitAssignmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Assign Unit / Recommend Remediation Form State
+  const [assignStudentEmail, setAssignStudentEmail] = useState<string>("");
+  const [assignCustomEmail, setAssignCustomEmail] = useState<string>("");
+  const [assignSubject, setAssignSubject] = useState<WaecSubjectId>("mathematics");
+  const [assignTopicId, setAssignTopicId] = useState<string>("mth-quadratics-inequalities");
+  const [assignKind, setAssignKind] = useState<"learning_unit" | "remediation">("learning_unit");
+  const [assignNote, setAssignNote] = useState<string>("");
+  const [assignDueDate, setAssignDueDate] = useState<string>("");
+  const [assigningUnit, setAssigningUnit] = useState(false);
 
   // Filters
   const [subjectFilter, setSubjectFilter] = useState<string>("all");
@@ -67,7 +89,7 @@ export const WaecTeacherStudioTab: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [syl, bank, reps] = await Promise.all([
+      const [syl, bank, reps, analyticsRes, learnersRes, assignmentsRes] = await Promise.all([
         waecService.getSyllabusOverview(),
         waecService.listBankForStaff({
           subject: subjectFilter,
@@ -75,11 +97,20 @@ export const WaecTeacherStudioTab: React.FC = () => {
           permissionStatus: permissionFilter,
           search
         }),
-        waecService.listReports("all")
+        waecService.listReports("all"),
+        waecService.getTeacherCohortAnalytics().catch(() => null),
+        waecService.listLearnersForStaff().catch(() => []),
+        waecService.listUnitAssignments().catch(() => [])
       ]);
       setSubjects(syl.subjects);
       setQuestions(bank);
       setReports(reps);
+      setCohortAnalytics(analyticsRes);
+      setStaffLearners(learnersRes);
+      setAssignments(assignmentsRes);
+      if (!assignStudentEmail && learnersRes.length > 0) {
+        setAssignStudentEmail(learnersRes[0].email);
+      }
     } catch (err: any) {
       setError(err?.message || "Staff sign-in required to manage the WAEC SS3 governance bank.");
     } finally {
@@ -188,6 +219,39 @@ export const WaecTeacherStudioTab: React.FC = () => {
     }
   };
 
+  const handleCreateAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const targetEmail = (assignStudentEmail === "__custom__" ? assignCustomEmail : assignStudentEmail).trim().toLowerCase();
+    if (!targetEmail) {
+      setError("Please select a learner or enter a valid student email.");
+      return;
+    }
+    setAssigningUnit(true);
+    try {
+      const created = await waecService.createUnitAssignment({
+        studentEmail: targetEmail,
+        subject: assignSubject,
+        topicId: assignTopicId,
+        kind: assignKind,
+        note: assignNote.trim(),
+        dueDate: assignDueDate || undefined
+      });
+      setNotice(
+        `${created.kind === "remediation" ? "Recommended remediation" : "Assigned learning unit"} (${created.topicTitle}) to ${created.studentEmail}.`
+      );
+      setAssignNote("");
+      setAssignDueDate("");
+      const updated = await waecService.listUnitAssignments();
+      setAssignments(updated);
+    } catch (err: any) {
+      setError(err?.message || "Failed to assign unit or remediation.");
+    } finally {
+      setAssigningUnit(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
@@ -211,6 +275,26 @@ export const WaecTeacherStudioTab: React.FC = () => {
           >
             <Database className="h-3.5 w-3.5" />
             <span>Question Bank ({questions.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubView("cohort")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              subView === "cohort" ? "bg-emerald-700 text-white" : "border border-slate-200 text-slate-700"
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>Cohort Mastery &amp; Assignments</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubView("sourcing")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              subView === "sourcing" ? "bg-sky-700 text-white" : "border border-slate-200 text-slate-700"
+            }`}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Authorised Sourcing &amp; Import</span>
           </button>
           <button
             type="button"
@@ -255,7 +339,7 @@ export const WaecTeacherStudioTab: React.FC = () => {
         </div>
       )}
 
-      {loading && subView !== "migrations" ? (
+      {loading && subView !== "migrations" && subView !== "sourcing" ? (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-xs font-semibold text-slate-600">
           <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
           <span>Loading WAEC governance bank…</span>
@@ -265,6 +349,253 @@ export const WaecTeacherStudioTab: React.FC = () => {
           onStatusBanner={(msg) => setNotice(msg)}
           onErrorBanner={(errMsg) => setError(errMsg)}
         />
+      ) : subView === "sourcing" ? (
+        <PastQuestionSourcingPanel defaultTargetBank="waec" onBatchChanged={loadAll} />
+      ) : subView === "cohort" ? (
+        <div className="space-y-4">
+          {/* Cohort Summary KPIs */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Tracked Learners</p>
+              <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+                {cohortAnalytics?.totalTrackedLearners ?? 0}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Cohort Avg Accuracy</p>
+              <p className="text-2xl font-black text-indigo-700 mt-1 tabular-nums">
+                {cohortAnalytics?.averageAccuracyPct ?? 0}%
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Total Mastered Units</p>
+              <p className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
+                {cohortAnalytics?.totalMasteredUnits ?? 0}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Pending Remediations</p>
+              <p className="text-2xl font-black text-amber-700 mt-1 tabular-nums">
+                {cohortAnalytics?.totalPendingRemediations ?? 0}
+              </p>
+            </div>
+          </div>
+
+          {cohortAnalytics?.instructionalThresholdNote && (
+            <p className="text-[11px] text-slate-500 px-1">
+              {cohortAnalytics.instructionalThresholdNote}
+            </p>
+          )}
+
+          {/* Subject Mastery & Common Difficulties */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <h4 className="text-sm font-bold text-slate-900">Subject Performance Overview</h4>
+              {(cohortAnalytics?.subjectBreakdowns || []).length === 0 ? (
+                <p className="text-xs text-slate-500">No learner assessments recorded yet.</p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {cohortAnalytics!.subjectBreakdowns.map((sb) => (
+                    <div key={sb.subject} className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
+                      <div>
+                        <p className="font-bold text-slate-900">{sb.subjectName}</p>
+                        <p className="text-[11px] text-slate-500">
+                          Mastered units: {sb.masteredUnitsCount} · Remediation queue: {sb.remediationQueueCount}
+                        </p>
+                      </div>
+                      <strong className="text-sm font-black text-indigo-700 tabular-nums">{sb.averageAccuracyPct}%</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <h4 className="text-sm font-bold text-slate-900">Common Topic Difficulties</h4>
+              {(cohortAnalytics?.commonDifficulties || []).length === 0 ? (
+                <p className="text-xs text-slate-500">No topic assessment trends captured yet.</p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {cohortAnalytics!.commonDifficulties.slice(0, 6).map((td) => (
+                    <div key={td.topicId} className="rounded-xl border border-slate-100 bg-slate-50 p-3 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <p className="font-bold text-slate-900">{td.topicTitle}</p>
+                        <span className="font-bold text-amber-800">{td.averageAccuracyPct}% avg</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        Assessed: {td.learnersAssessed} · Needing remediation: <strong>{td.learnersNeedingRemediation}</strong>
+                        {td.commonMisconception ? ` · Misconception: ${td.commonMisconception}` : ""}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Assign Learning Unit or Recommend Remediation */}
+          <form onSubmit={handleCreateAssignment} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Users className="h-4 w-4 text-emerald-700" />
+              <span>Assign Learning Unit or Recommend Remediation to Student</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Student Account</label>
+                <select
+                  value={assignStudentEmail}
+                  onChange={(e) => setAssignStudentEmail(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                >
+                  {staffLearners.map((l) => (
+                    <option key={l.email} value={l.email}>
+                      {l.fullName} ({l.email})
+                    </option>
+                  ))}
+                  <option value="__custom__">Enter student email manually…</option>
+                </select>
+                {assignStudentEmail === "__custom__" && (
+                  <input
+                    required
+                    type="email"
+                    value={assignCustomEmail}
+                    onChange={(e) => setAssignCustomEmail(e.target.value)}
+                    placeholder="student@moos.academy"
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Subject &amp; Mastery Topic</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={assignSubject}
+                    onChange={(e) => {
+                      const sId = e.target.value as WaecSubjectId;
+                      setAssignSubject(sId);
+                      const first = subjects.find((s) => s.id === sId)?.topics[0]?.topicId || "";
+                      setAssignTopicId(first);
+                    }}
+                    className="rounded-xl border border-slate-200 px-2.5 py-2 font-semibold"
+                  >
+                    {subjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={assignTopicId}
+                    onChange={(e) => setAssignTopicId(e.target.value)}
+                    className="rounded-xl border border-slate-200 px-2.5 py-2 font-semibold"
+                  >
+                    {(subjects.find((s) => s.id === assignSubject)?.topics || []).map((t) => (
+                      <option key={t.topicId} value={t.topicId}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Assignment Type &amp; Due Date</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={assignKind}
+                    onChange={(e) => setAssignKind(e.target.value as "learning_unit" | "remediation")}
+                    className="rounded-xl border border-slate-200 px-2.5 py-2 font-semibold"
+                  >
+                    <option value="learning_unit">Assign Learning Unit</option>
+                    <option value="remediation">Recommend Remediation</option>
+                  </select>
+                  <input
+                    type="date"
+                    value={assignDueDate}
+                    onChange={(e) => setAssignDueDate(e.target.value)}
+                    className="rounded-xl border border-slate-200 px-2.5 py-2"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 text-xs">
+              <input
+                type="text"
+                value={assignNote}
+                onChange={(e) => setAssignNote(e.target.value)}
+                placeholder="Teacher note / guidance (e.g. Complete Worked Examples 1–2 before reassessment)…"
+                className="flex-1 rounded-xl border border-slate-200 px-3 py-2"
+              />
+              <button
+                type="submit"
+                disabled={assigningUnit}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2 font-bold text-white disabled:opacity-50 cursor-pointer"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{assigningUnit ? "Assigning…" : "Assign to Student"}</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Learner Progress & Improvement Table */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <h4 className="text-sm font-bold text-slate-900">
+                Individual Learner Mastery &amp; Improvement ({cohortAnalytics?.learnerRows.length ?? 0})
+              </h4>
+              {(cohortAnalytics?.learnerRows || []).length === 0 ? (
+                <p className="text-xs text-slate-500">No learner mastery telemetry available yet.</p>
+              ) : (
+                <div className="space-y-2 text-xs max-h-72 overflow-y-auto pr-1">
+                  {cohortAnalytics!.learnerRows.map((lr) => (
+                    <div key={lr.accountEmail} className="rounded-xl border border-slate-200 p-3 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <strong className="text-slate-900">{lr.accountEmail}</strong>
+                        <span className="font-bold text-indigo-700">
+                          {lr.overallAccuracyPct}% · {lr.overallMasteryBand.label}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        Mastered: {lr.masteredTopicsCount} · Remediations Done: {lr.remediationsCompletedCount} · Reassessments Passed: {lr.reassessmentsPassedCount} · Trend:{" "}
+                        {lr.improvementTrendPct >= 0 ? `+${lr.improvementTrendPct}%` : `${lr.improvementTrendPct}%`}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <h4 className="text-sm font-bold text-slate-900">
+                Assigned Units &amp; Recommended Remediations ({assignments.length})
+              </h4>
+              {assignments.length === 0 ? (
+                <p className="text-xs text-slate-500">No units or remediations assigned yet.</p>
+              ) : (
+                <div className="space-y-2 text-xs max-h-72 overflow-y-auto pr-1">
+                  {assignments.map((a) => (
+                    <div key={a.assignmentId} className="rounded-xl border border-slate-200 p-3 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-slate-900">
+                          {a.studentEmail} · {a.topicTitle}
+                        </strong>
+                        <span className="font-bold uppercase text-[11px] text-emerald-700">{a.status}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        Type: {a.kind === "remediation" ? "Recommended Remediation" : "Learning Unit"}
+                        {a.dueDate ? ` · Due ${a.dueDate}` : ""}
+                        {a.note ? ` · "${a.note}"` : ""}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       ) : subView === "reports" ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
           <h4 className="text-sm font-bold text-slate-900">Learner Question Error Reports</h4>

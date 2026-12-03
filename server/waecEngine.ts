@@ -33,6 +33,7 @@ import type {
   WaecFlashcardItem,
   WaecFlashcardSchedule,
   WaecLearnerProgress,
+  WaecMasteryBandInfo,
   WaecOptionKey,
   WaecPracticeCompletionPayload,
   WaecPracticeFilter,
@@ -47,9 +48,70 @@ import type {
   WaecSubjectDefinition,
   WaecSubjectId,
   WaecSubjectProgressSummary,
+  WaecTeacherCohortAnalytics,
   WaecTopicMasteryRecord,
-  WaecTopicScoreBreakdown
+  WaecTopicScoreBreakdown,
+  WaecUnitAssignmentRecord
 } from "../src/types/waecSs3";
+import type {
+  SourcingImportItemInput,
+  SourcingPermissionStatus
+} from "../src/types/sourcing";
+
+export const MOOS_INSTRUCTIONAL_THRESHOLD_NOTE =
+  "MOOS Academy proposed instructional mastery benchmarks (<50% Needs foundational support, 50–69% Developing, 70–79% Approaching mastery, 80–89% Mastered, 90–100% Advanced mastery) — instructional thresholds only, not official WAEC grades.";
+
+export function computeWaecMasteryBand(scorePct: number): WaecMasteryBandInfo {
+  const pct = Math.max(0, Math.min(100, Math.round(scorePct || 0)));
+  if (pct >= 90) {
+    return {
+      bandId: "advanced_mastery",
+      label: "Advanced mastery",
+      scoreRangeLabel: "90–100%",
+      instructionalGuidance: "Sustained mastery across multi-step WAEC problems; ready for timed full papers and extension drills.",
+      isProposedInstructionalBenchmark: true,
+      disclaimer: MOOS_INSTRUCTIONAL_THRESHOLD_NOTE
+    };
+  }
+  if (pct >= 80) {
+    return {
+      bandId: "mastered",
+      label: "Mastered",
+      scoreRangeLabel: "80–89%",
+      instructionalGuidance: "Meets MOOS 80% instructional benchmark; schedule spaced flashcard retention.",
+      isProposedInstructionalBenchmark: true,
+      disclaimer: MOOS_INSTRUCTIONAL_THRESHOLD_NOTE
+    };
+  }
+  if (pct >= 70) {
+    return {
+      bandId: "approaching_mastery",
+      label: "Approaching mastery",
+      scoreRangeLabel: "70–79%",
+      instructionalGuidance: "Close to mastery benchmark; address minor misconception traps and retry reassessment.",
+      isProposedInstructionalBenchmark: true,
+      disclaimer: MOOS_INSTRUCTIONAL_THRESHOLD_NOTE
+    };
+  }
+  if (pct >= 50) {
+    return {
+      bandId: "developing",
+      label: "Developing",
+      scoreRangeLabel: "50–69%",
+      instructionalGuidance: "Partial conceptual grasp; complete targeted remediation and guided worked examples before retesting.",
+      isProposedInstructionalBenchmark: true,
+      disclaimer: MOOS_INSTRUCTIONAL_THRESHOLD_NOTE
+    };
+  }
+  return {
+    bandId: "needs_foundational_support",
+    label: "Needs foundational support",
+    scoreRangeLabel: "<50%",
+    instructionalGuidance: "Core rules need rebuilding; review the learning unit fundamentals and complete guided remediation.",
+    isProposedInstructionalBenchmark: true,
+    disclaimer: MOOS_INSTRUCTIONAL_THRESHOLD_NOTE
+  };
+}
 
 interface StoredWaecExamSession extends WaecExamSession {
   orderedQuestionIds: string[];
@@ -63,6 +125,7 @@ interface PersistedWaecState {
   examResults: WaecExamResult[];
   learnerProgress: Record<string, WaecLearnerProgress>;
   questionReports: WaecQuestionReport[];
+  unitAssignments?: WaecUnitAssignmentRecord[];
 }
 
 function resolveDefaultWaecPersistencePath(): string | null {
@@ -131,6 +194,8 @@ function createEmptyWaecProgress(accountEmail: string): WaecLearnerProgress {
         reassessmentPassed: false,
         reassessmentAttempts: 0,
         masteryStatus: "not_started",
+        masteryBand: computeWaecMasteryBand(0),
+        weaknessResolved: false,
         learningTimeSeconds: 0,
         lastAssessedAt: null,
         masteredAt: null
@@ -153,10 +218,16 @@ function createEmptyWaecProgress(accountEmail: string): WaecLearnerProgress {
   return {
     accountEmail,
     masteryThresholdPct: DEFAULT_WAEC_MASTERY_THRESHOLD_PCT,
+    instructionalThresholdNote: MOOS_INSTRUCTIONAL_THRESHOLD_NOTE,
     totalLearningTimeSeconds: 0,
     totalQuestionsAttempted: 0,
     totalQuestionsCorrect: 0,
     overallAccuracyPct: 0,
+    overallMasteryBand: computeWaecMasteryBand(0),
+    syllabusCoveragePct: 0,
+    unitsCompletedCount: 0,
+    lastAccessedSubject: null,
+    lastAccessedTopicId: null,
     improvementTrendPct: 0,
     remediationsCompletedCount: 0,
     reassessmentsPassedCount: 0,
@@ -181,6 +252,7 @@ export class ServerWaecEngine {
   private examResults: Map<string, WaecExamResult> = new Map();
   private learnerProgress: Map<string, WaecLearnerProgress> = new Map();
   private questionReports: Map<string, WaecQuestionReport> = new Map();
+  private unitAssignments: Map<string, WaecUnitAssignmentRecord> = new Map();
   private persistenceFilePath: string | null = null;
 
   private constructor() {
@@ -196,11 +268,31 @@ export class ServerWaecEngine {
     return ServerWaecEngine.instance;
   }
 
+  public setPersistencePathForTesting(filePath: string | null): void {
+    if (process.env.MOOS_SKIP_AUTO_LISTEN === "true" || process.env.NODE_ENV === "test") {
+      this.persistenceFilePath = filePath ? path.resolve(filePath) : null;
+    }
+  }
+
+  public simulateRestartReloadForTesting(): void {
+    if (process.env.MOOS_SKIP_AUTO_LISTEN === "true" || process.env.NODE_ENV === "test") {
+      this.examSessions.clear();
+      this.examResults.clear();
+      this.learnerProgress.clear();
+      this.questionReports.clear();
+      this.unitAssignments.clear();
+      this.seedInitialBank();
+      this.loadPersistedState();
+    }
+  }
+
   public resetStateForTesting(): void {
     this.examSessions.clear();
     this.examResults.clear();
     this.learnerProgress.clear();
     this.questionReports.clear();
+    this.unitAssignments.clear();
+    this.persistenceFilePath = null;
     textbookMigrationEngine.resetForTesting();
     this.seedInitialBank();
   }
@@ -253,6 +345,11 @@ export class ServerWaecEngine {
           if (rep && rep.reportId) this.questionReports.set(rep.reportId, rep);
         }
       }
+      if (Array.isArray(parsed.unitAssignments)) {
+        for (const asg of parsed.unitAssignments) {
+          if (asg && asg.assignmentId) this.unitAssignments.set(asg.assignmentId, asg);
+        }
+      }
     } catch (err) {
       console.error("[WaecEngine] Failed to load persisted WAEC state:", err);
     }
@@ -272,7 +369,8 @@ export class ServerWaecEngine {
         examSessions: Array.from(this.examSessions.values()),
         examResults: Array.from(this.examResults.values()),
         learnerProgress: Object.fromEntries(this.learnerProgress.entries()),
-        questionReports: Array.from(this.questionReports.values())
+        questionReports: Array.from(this.questionReports.values()),
+        unitAssignments: Array.from(this.unitAssignments.values())
       };
       const tmp = `${this.persistenceFilePath}.tmp`;
       fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
@@ -399,6 +497,13 @@ export class ServerWaecEngine {
 
   private recomputeProgressSummaries(progress: WaecLearnerProgress): void {
     const subjects = this.buildEffectiveSubjects();
+    let totalCurriculumTopics = 0;
+    let totalUnitsCompleted = 0;
+
+    for (const rec of Object.values(progress.topicMastery)) {
+      rec.masteryBand = computeWaecMasteryBand(rec.latestAccuracyPct);
+    }
+
     for (const subj of subjects) {
       const topicRecords = subj.topics
         .map((t) => progress.topicMastery[t.topicId])
@@ -418,6 +523,9 @@ export class ServerWaecEngine {
       const completionPct =
         totalTopics > 0 ? Math.round((masteredTopicsCount / totalTopics) * 100) : 0;
 
+      totalCurriculumTopics += totalTopics;
+      totalUnitsCompleted += lessonsCompletedCount;
+
       progress.subjectSummaries[subj.id] = {
         subject: subj.id,
         subjectName: subj.name,
@@ -434,6 +542,13 @@ export class ServerWaecEngine {
     progress.overallAccuracyPct =
       progress.totalQuestionsAttempted > 0
         ? Math.round((progress.totalQuestionsCorrect / progress.totalQuestionsAttempted) * 100)
+        : 0;
+    progress.overallMasteryBand = computeWaecMasteryBand(progress.overallAccuracyPct);
+    progress.instructionalThresholdNote = MOOS_INSTRUCTIONAL_THRESHOLD_NOTE;
+    progress.unitsCompletedCount = totalUnitsCompleted;
+    progress.syllabusCoveragePct =
+      totalCurriculumTopics > 0
+        ? Math.round((totalUnitsCompleted / totalCurriculumTopics) * 100)
         : 0;
 
     // Trend comparing latest 2 attempts against earlier attempts
@@ -839,6 +954,7 @@ export class ServerWaecEngine {
           existing.reassessmentPassed = true;
           existing.reassessmentRequired = false;
           existing.remediationRequired = false;
+          existing.weaknessResolved = true;
           existing.masteryStatus = "mastered";
           existing.masteredAt = existing.masteredAt || nowIso;
           progress.reassessmentsPassedCount += 1;
@@ -847,10 +963,12 @@ export class ServerWaecEngine {
           existing.reassessmentRequired = true;
           existing.remediationRequired = true;
           existing.remediationCompleted = false;
+          existing.weaknessResolved = false;
           existing.masteryStatus = "needs_remediation";
         } else {
           // Passed >=80% on reassessment request BEFORE completing remediation
           existing.masteryStatus = "needs_remediation";
+          existing.weaknessResolved = false;
         }
       } else {
         if (topicAccuracyPct < threshold) {
@@ -859,20 +977,25 @@ export class ServerWaecEngine {
           existing.remediationCompleted = false;
           existing.reassessmentRequired = true;
           existing.reassessmentPassed = false;
+          existing.weaknessResolved = false;
           existing.masteryStatus = "needs_remediation";
         } else {
           // Scored >= threshold on regular practice/exam
           if (existing.remediationRequired) {
             if (!existing.remediationCompleted) {
               existing.masteryStatus = "needs_remediation";
+              existing.weaknessResolved = false;
             } else if (!existing.reassessmentPassed) {
               existing.masteryStatus = "reassessment_pending";
+              existing.weaknessResolved = false;
             } else {
               existing.masteryStatus = "mastered";
+              existing.weaknessResolved = true;
               existing.masteredAt = existing.masteredAt || nowIso;
             }
           } else if (existing.questionsAnswered >= 2) {
             existing.masteryStatus = "mastered";
+            existing.weaknessResolved = true;
             existing.masteredAt = existing.masteredAt || nowIso;
           } else {
             existing.masteryStatus = "learning";
@@ -880,7 +1003,10 @@ export class ServerWaecEngine {
         }
       }
 
+      existing.masteryBand = computeWaecMasteryBand(topicAccuracyPct);
       progress.topicMastery[topicId] = existing;
+      progress.lastAccessedSubject = existing.subject;
+      progress.lastAccessedTopicId = existing.topicId;
     }
 
     this.recomputeProgressSummaries(progress);
@@ -906,6 +1032,8 @@ export class ServerWaecEngine {
     }
     existing.learningTimeSeconds += seconds;
     progress.totalLearningTimeSeconds += seconds;
+    progress.lastAccessedSubject = existing.subject;
+    progress.lastAccessedTopicId = existing.topicId;
 
     // Non-negotiable rule: Opening/completing a lesson NEVER awards mastery.
     if (existing.masteryStatus === "not_started") {
@@ -1503,23 +1631,28 @@ export class ServerWaecEngine {
         ? JSON.stringify(textbookContextSnippets, null, 2)
         : undefined;
 
-    const remediationExercises = resolvedQuestions.slice(0, 2).map(({ record }, idx) => ({
-      exerciseId: `ai-rem-${record.topicId}-${idx + 1}`,
-      topicId: record.topicId,
-      topic: record.topic,
-      stem: `[Practice Check · ${record.topic}] Which statement accurately reflects the core principle behind "${record.underlyingConcept}"?`,
-      options: {
-        A: record.workedSolution[0] || record.underlyingConcept,
-        B: "Ignore boundary conditions, signs, or balanced ratios and substitute raw values directly.",
-        C: "Reverse the order of operations or swap independent and dependent variables.",
-        D: "Assume all quantities remain constant regardless of stated conditions."
-      },
-      correctOption: "A" as WaecOptionKey,
-      explanation: `${record.underlyingConcept}: ${record.workedSolution.join(" ")}`,
-      isAiGenerated: true as const,
-      provenanceLabel: "AI-Generated Remediation Practice (Unverified Simulation)" as const,
-      examYear: null
-    }));
+    const remediationExercises = resolvedQuestions.slice(0, 2).map(({ record }, idx) => {
+      const subjDef = this.buildEffectiveSubjects().find((s) => s.id === record.subject);
+      const topicDef = subjDef?.topics.find((t) => t.topicId === record.topicId);
+      const commonTrap = topicDef?.lessonSections?.[0]?.commonTrap;
+      return {
+        exerciseId: `ai-rem-${record.topicId}-${idx + 1}`,
+        topicId: record.topicId,
+        topic: record.topic,
+        stem: `[Concept-Repair Drill #${idx + 1} · ${record.topic}] While solving an unseen ${record.subject.replace(/_/g, " ")} problem on "${record.underlyingConcept}", which reasoning step prevents the common trap (${commonTrap || record.misconceptionTag || "sign/definition error"})?`,
+        options: {
+          A: record.workedSolution[0] || `Apply ${record.underlyingConcept} rigorously step by step.`,
+          B: "Ignore boundary conditions, signs, or balanced ratios and substitute raw values directly.",
+          C: "Reverse the order of operations or swap independent and dependent variables.",
+          D: "Assume all quantities remain constant regardless of stated conditions."
+        },
+        correctOption: "A" as WaecOptionKey,
+        explanation: `${record.underlyingConcept}: ${record.workedSolution.join(" ")}`,
+        isAiGenerated: true as const,
+        provenanceLabel: "AI-Generated Remediation Practice (Unverified Simulation)" as const,
+        examYear: null
+      };
+    });
 
     const fallbackPackage: WaecRemediationPackage = {
       remediationId: `waec-rem-${crypto.randomUUID().slice(0, 8)}`,
@@ -1527,7 +1660,7 @@ export class ServerWaecEngine {
       generatedAt: new Date().toISOString(),
       generationMode: "pedagogical-fallback",
       provenanceDisclosure:
-        "Explanations cite verified MOOS Academy curriculum/textbook material; remediation drill exercises are AI/pedagogical simulations for targeted concept repair and are NOT historical WAEC past questions or original textbook problems.",
+        "Explanations cite verified MOOS Academy curriculum/textbook material; remediation drill exercises are distinct supplementary concept-repair checks and NEVER repeat missed question stems or claim to be historical WAEC past questions.",
       summaryDiagnosis: `Targeted concept repair across ${topicIds.length} topic(s) focusing on ${fallbackItems
         .map((i) => i.underlyingConcept)
         .slice(0, 2)
@@ -2181,6 +2314,445 @@ export class ServerWaecEngine {
 
   public getMigrationReconciliation(session: VerifiedAuthSession, migrationId: string) {
     return textbookMigrationEngine.getReconciliationSummary(session, migrationId);
+  }
+
+  // =========================================================================
+  // TEACHER COHORT ANALYTICS, UNIT ASSIGNMENTS & REMEDIATION RECOMMENDATIONS
+  // =========================================================================
+
+  public getTeacherCohortAnalytics(session: VerifiedAuthSession): {
+    statusCode: number;
+    error?: string;
+    analytics?: WaecTeacherCohortAnalytics;
+  } {
+    if (!isStaffRole(session)) {
+      return {
+        statusCode: 403,
+        error: "Forbidden: Staff privileges required to view cohort analytics."
+      };
+    }
+
+    const subjects = this.buildEffectiveSubjects();
+    const progresses = Array.from(this.learnerProgress.values());
+
+    const learnerRows = progresses.map((p) => {
+      const records = Object.values(p.topicMastery);
+      const masteredTopicsCount = records.filter((r) => r.masteryStatus === "mastered").length;
+      const needsRemediationCount = records.filter(
+        (r) => r.masteryStatus === "needs_remediation" || r.masteryStatus === "reassessment_pending"
+      ).length;
+      const weakTopicIds = records
+        .filter((r) => r.attemptsCount > 0 && r.latestAccuracyPct < (p.masteryThresholdPct || 80))
+        .sort((a, b) => a.latestAccuracyPct - b.latestAccuracyPct)
+        .map((r) => r.topicId);
+
+      return {
+        accountEmail: p.accountEmail,
+        overallAccuracyPct: p.overallAccuracyPct,
+        overallMasteryBand: computeWaecMasteryBand(p.overallAccuracyPct),
+        masteredTopicsCount,
+        needsRemediationCount,
+        remediationsCompletedCount: p.remediationsCompletedCount,
+        reassessmentsPassedCount: p.reassessmentsPassedCount,
+        improvementTrendPct: p.improvementTrendPct,
+        weakTopicIds,
+        updatedAt: p.updatedAt
+      };
+    });
+
+    const topicAgg = new Map<
+      string,
+      {
+        topicId: string;
+        subject: WaecSubjectId;
+        topicTitle: string;
+        assessedCount: number;
+        accSum: number;
+        needsRemCount: number;
+      }
+    >();
+
+    for (const p of progresses) {
+      for (const rec of Object.values(p.topicMastery)) {
+        if (rec.attemptsCount === 0) continue;
+        const cur = topicAgg.get(rec.topicId) || {
+          topicId: rec.topicId,
+          subject: rec.subject,
+          topicTitle: rec.topicTitle,
+          assessedCount: 0,
+          accSum: 0,
+          needsRemCount: 0
+        };
+        cur.assessedCount += 1;
+        cur.accSum += rec.latestAccuracyPct;
+        if (
+          rec.masteryStatus === "needs_remediation" ||
+          rec.masteryStatus === "reassessment_pending" ||
+          rec.latestAccuracyPct < (p.masteryThresholdPct || 80)
+        ) {
+          cur.needsRemCount += 1;
+        }
+        topicAgg.set(rec.topicId, cur);
+      }
+    }
+
+    const commonDifficulties = Array.from(topicAgg.values())
+      .map((t) => ({
+        topicId: t.topicId,
+        subject: t.subject,
+        topicTitle: t.topicTitle,
+        learnersAssessed: t.assessedCount,
+        learnersNeedingRemediation: t.needsRemCount,
+        averageAccuracyPct: Math.round(t.accSum / Math.max(1, t.assessedCount))
+      }))
+      .sort(
+        (a, b) =>
+          b.learnersNeedingRemediation - a.learnersNeedingRemediation ||
+          a.averageAccuracyPct - b.averageAccuracyPct
+      )
+      .slice(0, 10);
+
+    const subjectBreakdowns = subjects.map((subj) => {
+      let accSum = 0;
+      let assessedLearners = 0;
+      let masteredUnitsCount = 0;
+      let remediationQueueCount = 0;
+      for (const p of progresses) {
+        const summary = p.subjectSummaries[subj.id];
+        if (summary) {
+          if (summary.averageAccuracyPct > 0) {
+            accSum += summary.averageAccuracyPct;
+            assessedLearners += 1;
+          }
+          masteredUnitsCount += summary.masteredTopicsCount;
+        }
+        for (const rec of Object.values(p.topicMastery)) {
+          if (
+            rec.subject === subj.id &&
+            (rec.masteryStatus === "needs_remediation" ||
+              rec.masteryStatus === "reassessment_pending")
+          ) {
+            remediationQueueCount += 1;
+          }
+        }
+      }
+      return {
+        subject: subj.id,
+        subjectName: subj.name,
+        averageAccuracyPct:
+          assessedLearners > 0 ? Math.round(accSum / assessedLearners) : 0,
+        masteredUnitsCount,
+        remediationQueueCount
+      };
+    });
+
+    const totalMasteredUnits = learnerRows.reduce((s, r) => s + r.masteredTopicsCount, 0);
+    const totalPendingRemediations = learnerRows.reduce((s, r) => s + r.needsRemediationCount, 0);
+    const averageAccuracyPct =
+      learnerRows.length > 0
+        ? Math.round(
+            learnerRows.reduce((s, r) => s + r.overallAccuracyPct, 0) / learnerRows.length
+          )
+        : 0;
+
+    return {
+      statusCode: 200,
+      analytics: {
+        totalTrackedLearners: learnerRows.length,
+        averageAccuracyPct,
+        totalMasteredUnits,
+        totalPendingRemediations,
+        subjectBreakdowns,
+        commonDifficulties,
+        learnerRows,
+        instructionalThresholdNote: MOOS_INSTRUCTIONAL_THRESHOLD_NOTE
+      }
+    };
+  }
+
+  public createUnitAssignment(
+    session: VerifiedAuthSession,
+    body: {
+      studentEmail?: string;
+      subject?: WaecSubjectId;
+      topicId?: string;
+      kind?: "learning_unit" | "remediation";
+      note?: string;
+      dueDate?: string;
+    }
+  ) {
+    if (!isStaffRole(session)) {
+      return {
+        statusCode: 403,
+        error: "Forbidden: Only authorized educators, admins, or the owner may assign learning units."
+      };
+    }
+
+    const studentEmail = normalizeEmail(body.studentEmail || "");
+    if (!studentEmail || !studentEmail.includes("@")) {
+      return { statusCode: 400, error: "Valid studentEmail is required." };
+    }
+    if (!body.topicId) {
+      return { statusCode: 400, error: "topicId is required." };
+    }
+
+    const effectiveSubjects = this.buildEffectiveSubjects();
+    let matchedSubject: WaecSubjectDefinition | undefined;
+    let matchedTopicTitle = body.topicId;
+    for (const s of effectiveSubjects) {
+      const found = s.topics.find((t) => t.topicId === body.topicId);
+      if (found) {
+        matchedSubject = s;
+        matchedTopicTitle = found.title;
+        break;
+      }
+    }
+
+    if (!matchedSubject) {
+      return { statusCode: 404, error: `WAEC topic '${body.topicId}' was not found.` };
+    }
+
+    const now = new Date().toISOString();
+    const assignment: WaecUnitAssignmentRecord = {
+      assignmentId: `waec-asg-${crypto.randomUUID().slice(0, 8)}`,
+      studentEmail,
+      assignedByEmail: normalizeEmail(session.email),
+      assignedByName: session.fullName || session.email,
+      subject: body.subject || matchedSubject.id,
+      topicId: body.topicId,
+      topicTitle: matchedTopicTitle,
+      kind: body.kind === "remediation" ? "remediation" : "learning_unit",
+      note:
+        body.note?.trim() ||
+        (body.kind === "remediation"
+          ? `Recommended targeted remediation for ${matchedTopicTitle}.`
+          : `Complete structured mastery unit and pass >=80% benchmark assessment for ${matchedTopicTitle}.`),
+      dueDate: body.dueDate?.trim() || undefined,
+      status: "assigned",
+      createdAt: now,
+      updatedAt: now
+    };
+
+    this.unitAssignments.set(assignment.assignmentId, assignment);
+    this.persistState();
+    return { statusCode: 201, assignment };
+  }
+
+  public listUnitAssignments(
+    session: VerifiedAuthSession,
+    filters: { studentEmail?: string } = {}
+  ) {
+    const callerEmail = normalizeEmail(session.email);
+    const staff = isStaffRole(session);
+
+    if (!staff && filters.studentEmail && normalizeEmail(filters.studentEmail) !== callerEmail) {
+      return {
+        statusCode: 403,
+        error: "Forbidden: Cross-student access to assigned learning units is prohibited."
+      };
+    }
+
+    let items = Array.from(this.unitAssignments.values());
+    if (!staff) {
+      items = items.filter((a) => a.studentEmail === callerEmail);
+    } else if (filters.studentEmail) {
+      const target = normalizeEmail(filters.studentEmail);
+      items = items.filter((a) => a.studentEmail === target);
+    }
+
+    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { statusCode: 200, assignments: items };
+  }
+
+  public updateUnitAssignmentStatus(
+    session: VerifiedAuthSession,
+    assignmentId: string,
+    status: "assigned" | "in_progress" | "completed"
+  ) {
+    const existing = this.unitAssignments.get(assignmentId);
+    if (!existing) {
+      return { statusCode: 404, error: "Unit assignment not found." };
+    }
+    const callerEmail = normalizeEmail(session.email);
+    if (!isStaffRole(session) && existing.studentEmail !== callerEmail) {
+      return {
+        statusCode: 403,
+        error: "Forbidden: Cannot update another student's unit assignment."
+      };
+    }
+    if (status !== "assigned" && status !== "in_progress" && status !== "completed") {
+      return { statusCode: 400, error: "status must be assigned, in_progress, or completed." };
+    }
+
+    const now = new Date().toISOString();
+    existing.status = status;
+    existing.updatedAt = now;
+    if (status === "completed") {
+      existing.completedAt = now;
+    }
+
+    this.unitAssignments.set(assignmentId, existing);
+    this.persistState();
+    return { statusCode: 200, assignment: existing };
+  }
+
+  // =========================================================================
+  // AUTHORISED SOURCING BATCH INGESTION (QUARANTINED DRAFT UNTIL VERIFIED+QA)
+  // =========================================================================
+
+  public importSourcedQuestions(
+    session: VerifiedAuthSession,
+    items: SourcingImportItemInput[],
+    meta: {
+      batchId: string;
+      permissionStatus: SourcingPermissionStatus;
+      sourceReference: string;
+      licenseReference: string;
+    }
+  ): string[] {
+    if (!isStaffRole(session)) {
+      return [];
+    }
+
+    const now = new Date().toISOString();
+    const subjects = this.buildEffectiveSubjects();
+    const insertedIds: string[] = [];
+
+    for (const item of items) {
+      const subjDef = subjects.find((s) => s.id === item.subject);
+      const matchedTopic =
+        subjDef?.topics.find(
+          (t) =>
+            t.topicId === item.topicId ||
+            t.title.toLowerCase() === item.topic.trim().toLowerCase()
+        ) || subjDef?.topics[0];
+
+      const topicId = item.topicId?.trim() || matchedTopic?.topicId || `${item.subject}-sourced-topic`;
+      const questionFormat: WaecQuestionFormat =
+        item.questionFormat === "structured_theory" ? "structured_theory" : "objective_mcq";
+
+      let classification: WaecQuestionClassification = "independent_waec_style";
+      if (item.classification === "licensed_waec_past" || item.classification === "licensed") {
+        classification = "licensed_waec_past";
+      } else if (
+        item.classification === "other_verified_resource" ||
+        item.classification === "textbook_exercise" ||
+        item.classification === "supplementary_moos_practice"
+      ) {
+        classification = item.classification;
+      }
+
+      const examYear =
+        classification === "licensed_waec_past" && typeof item.examYear === "number"
+          ? item.examYear
+          : null;
+      const paper =
+        item.paper?.trim() ||
+        (questionFormat === "objective_mcq" ? "Paper 1 (Objective)" : "Paper 2 (Theory)");
+
+      const metaErr = this.validateClassificationMetadata({
+        classification,
+        examYear,
+        paper
+      });
+      if (metaErr) continue;
+
+      const questionId = `waec-${item.subject.slice(0, 3)}-${crypto.randomUUID().slice(0, 8)}`;
+      const difficulty: WaecDifficulty =
+        item.difficulty === "foundational" || item.difficulty === "challenging"
+          ? item.difficulty
+          : "standard";
+
+      const record: WaecQuestionRecord = {
+        questionId,
+        subject: item.subject,
+        topicId,
+        topic: item.topic.trim(),
+        subtopic: item.subtopic?.trim() || item.topic.trim(),
+        questionFormat,
+        classification,
+        source: item.sourceReference?.trim() || meta.sourceReference,
+        examYear,
+        paper,
+        permissionStatus: meta.permissionStatus,
+        attribution:
+          classification === "licensed_waec_past"
+            ? `Licensed past question · ${item.licenseReference?.trim() || meta.licenseReference}`
+            : `Authorised MOOS import · ${item.sourceReference?.trim() || meta.sourceReference}`,
+        reviewStatus: "draft",
+        active: false,
+        difficulty,
+        stem: item.stem.trim(),
+        mathExpression: item.mathExpression?.trim() || undefined,
+        options: questionFormat === "objective_mcq" ? item.options : undefined,
+        correctOption: questionFormat === "objective_mcq" ? item.correctAnswer : undefined,
+        workedSolution: item.explanation
+          .split(/\n+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+        modelAnswerText: item.modelAnswerText?.trim() || undefined,
+        underlyingConcept: item.underlyingConcept?.trim() || item.topic.trim(),
+        misconceptionTag: item.misconceptionTag?.trim() || undefined,
+        licenseReference: item.licenseReference?.trim() || meta.licenseReference || undefined,
+        importBatchId: meta.batchId,
+        version: 1,
+        versionHistory: [],
+        createdBy: normalizeEmail(session.email),
+        createdAt: now,
+        updatedAt: now
+      };
+
+      this.questionBank.set(questionId, record);
+      insertedIds.push(questionId);
+    }
+
+    if (insertedIds.length > 0) {
+      this.persistState();
+    }
+    return insertedIds;
+  }
+
+  public updateSourcedBatchRights(
+    session: VerifiedAuthSession,
+    questionIds: string[],
+    permissionStatus: SourcingPermissionStatus,
+    licenseReference: string,
+    approveNow: boolean
+  ): string[] {
+    if (!isStaffRole(session)) {
+      return [];
+    }
+    const now = new Date().toISOString();
+    const updatedIds: string[] = [];
+
+    for (const qId of questionIds) {
+      const existing = this.questionBank.get(qId);
+      if (!existing) continue;
+      existing.permissionStatus = permissionStatus;
+      if (licenseReference) existing.licenseReference = licenseReference;
+      if (approveNow && permissionStatus === "verified") {
+        const metaErr = this.validateClassificationMetadata({
+          classification: existing.classification,
+          examYear: existing.examYear,
+          paper: existing.paper
+        });
+        if (!metaErr) {
+          existing.reviewStatus = "approved";
+          existing.active = true;
+        }
+      } else if (permissionStatus !== "verified") {
+        existing.reviewStatus = "draft";
+        existing.active = false;
+      }
+      existing.updatedAt = now;
+      this.questionBank.set(qId, existing);
+      updatedIds.push(qId);
+    }
+
+    if (updatedIds.length > 0) {
+      this.persistState();
+    }
+    return updatedIds;
   }
 }
 

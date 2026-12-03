@@ -934,6 +934,47 @@ export class ServerAuthGovernance {
     };
   }
 
+  public listLearnersForStaff(session: VerifiedAuthSession): {
+    statusCode: number;
+    error?: string;
+    learners?: Array<{
+      email: string;
+      fullName: string;
+      role: string;
+      status: AllowlistStatus;
+      targetLevel?: string;
+    }>;
+  } {
+    const isStaff =
+      session.role === "teacher" || session.role === "admin" || session.role === "owner";
+    if (!isStaff) {
+      return {
+        statusCode: 403,
+        error: "Forbidden: Staff credentials required to list learner directory."
+      };
+    }
+
+    const learners = Array.from(this.directory.values())
+      .filter((u) => u.role === "learner" && u.status === "ENABLED")
+      .map((u) => {
+        const storedProgress = this.learnerProgressStore.get(u.normalizedEmail);
+        const targetLevel =
+          typeof storedProgress?.targetLevel === "string"
+            ? storedProgress.targetLevel
+            : u.notes;
+        return {
+          email: u.email,
+          fullName: u.fullName || u.email,
+          role: u.role,
+          status: u.status,
+          targetLevel
+        };
+      })
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+    return { statusCode: 200, learners };
+  }
+
   // =========================================================================
   // EXPRESS MIDDLEWARE HELPERS
   // =========================================================================

@@ -48,6 +48,10 @@ import type {
   JambTopicMasteryStat,
   SanitizedJambExamQuestion
 } from "../src/types/jambCbt";
+import type {
+  SourcingImportItemInput,
+  SourcingPermissionStatus
+} from "../src/types/sourcing";
 
 interface StoredServerExamSession extends JambExamSession {
   orderedQuestionIdsBySubject: Record<JambSubjectId, string[]>;
@@ -283,13 +287,21 @@ export class ServerJambEngine {
       options: { ...q.options },
       difficulty: q.difficulty,
       syllabusReference: q.syllabusReference,
+      questionType: q.questionType,
+      examYear: q.examYear ?? null,
+      sourceReference: q.sourceReference,
       version: q.version
     };
   }
 
   private getApprovedActivePool(subject: JambSubjectId): JambQuestionRecord[] {
     return Array.from(this.questionBank.values()).filter(
-      (q) => q.subject === subject && q.reviewStatus === "approved" && q.active === true
+      (q) =>
+        q.subject === subject &&
+        q.reviewStatus === "approved" &&
+        q.active === true &&
+        q.permissionStatus !== "pending_rights" &&
+        q.permissionStatus !== "restricted"
     );
   }
 
@@ -301,6 +313,8 @@ export class ServerJambEngine {
     subtopic?: string;
     difficulty?: JambDifficulty | "mixed";
     weakTopicsOnly?: boolean;
+    examYear?: number | "all" | null;
+    questionType?: "original" | "licensed" | "all";
   }): JambQuestionRecord[] {
     const progress = this.getOrInitProgress(params.accountEmail);
     let pool = this.getApprovedActivePool(params.subject);
@@ -314,6 +328,12 @@ export class ServerJambEngine {
     if (params.difficulty && params.difficulty !== "mixed") {
       const diffFiltered = pool.filter((q) => q.difficulty === params.difficulty);
       if (diffFiltered.length > 0) pool = diffFiltered;
+    }
+    if (params.questionType && params.questionType !== "all") {
+      pool = pool.filter((q) => q.questionType === params.questionType);
+    }
+    if (typeof params.examYear === "number") {
+      pool = pool.filter((q) => q.examYear === params.examYear);
     }
 
     const weakTopicNames = new Set(
@@ -524,6 +544,8 @@ export class ServerJambEngine {
       count?: number;
       difficulty?: JambDifficulty | "mixed";
       weakTopicsOnly?: boolean;
+      examYear?: number | "all" | null;
+      questionType?: "original" | "licensed" | "all";
     }
   ): { statusCode: number; error?: string; questions?: JambQuestionRecord[]; subjectMeta?: any } {
     if (!params.subject || !JAMB_SUBJECT_MAP[params.subject]) {
@@ -537,7 +559,9 @@ export class ServerJambEngine {
       topic: params.topic,
       subtopic: params.subtopic,
       difficulty: params.difficulty,
-      weakTopicsOnly: params.weakTopicsOnly
+      weakTopicsOnly: params.weakTopicsOnly,
+      examYear: params.examYear,
+      questionType: params.questionType
     });
 
     if (selected.length === 0) {
@@ -1687,6 +1711,13 @@ export class ServerJambEngine {
       syllabusReference: payload.syllabusReference?.trim() || `JAMB-${JAMB_SUBJECT_MAP[payload.subject].code.slice(0, 3)}-01`,
       questionType: payload.questionType === "licensed" ? "licensed" : "original",
       sourceReference: payload.sourceReference?.trim() || "MOOS Educator Authored Original",
+      examYear:
+        payload.questionType === "licensed" && typeof payload.examYear === "number"
+          ? payload.examYear
+          : null,
+      permissionStatus: payload.permissionStatus || "verified",
+      licenseReference: payload.licenseReference?.trim() || undefined,
+      importBatchId: payload.importBatchId?.trim() || undefined,
       reviewStatus: "draft", // Always enters editorial draft queue first
       active: false,
       version: 1,
@@ -1699,6 +1730,119 @@ export class ServerJambEngine {
     this.questionBank.set(record.questionId, record);
     this.persistState();
     return { statusCode: 201, question: record, duplicates };
+  }
+
+  public importSourcedQuestions(
+    session: VerifiedAuthSession,
+    items: SourcingImportItemInput[],
+    meta: {
+      batchId: string;
+      permissionStatus: SourcingPermissionStatus;
+      sourceReference: string;
+      licenseReference: string;
+    }
+  ): string[] {
+    if (!this.isStaffModerator(session)) {
+      return [];
+    }
+    const now = new Date().toISOString();
+    const insertedIds: string[] = [];
+
+    for (const item of items) {
+      const subject = item.subject as JambSubjectId;
+      if (!JAMB_SUBJECT_MAP[subject] || !item.options || !item.correctAnswer) continue;
+
+      const qType =
+        item.classification === "licensed" || item.classification === "licensed_waec_past"
+          ? "licensed"
+          : "original";
+      const questionId = `jamb-${subject.slice(0, 3)}-${crypto.randomUUID().slice(0, 8)}`;
+
+      const record: JambQuestionRecord = {
+        questionId,
+        subject,
+        topic: item.topic.trim(),
+        subtopic: item.subtopic?.trim() || "Core Application",
+        learningObjective: item.underlyingConcept?.trim() || `Apply UTME principles in ${item.topic}.`,
+        question: item.stem.trim(),
+        mathExpression: item.mathExpression?.trim() || undefined,
+        options: {
+          A: item.options.A.trim(),
+          B: item.options.B.trim(),
+          C: item.options.C.trim(),
+          D: item.options.D.trim()
+        },
+        correctAnswer: item.correctAnswer,
+        explanation: item.explanation.trim(),
+        underlyingConcept: item.underlyingConcept?.trim() || item.topic.trim(),
+        distractorReasons: {
+          A: item.correctAnswer === "A" ? "Correct choice." : "Incorrect distractor.",
+          B: item.correctAnswer === "B" ? "Correct choice." : "Incorrect distractor.",
+          C: item.correctAnswer === "C" ? "Correct choice." : "Incorrect distractor.",
+          D: item.correctAnswer === "D" ? "Correct choice." : "Incorrect distractor."
+        },
+        furtherPracticeTip: `Review ${item.topic} and complete a targeted practice check.`,
+        difficulty: item.difficulty === "easy" || item.difficulty === "hard" ? item.difficulty : "medium",
+        syllabusReference: `JAMB-${JAMB_SUBJECT_MAP[subject].code.slice(0, 3)}-SRC`,
+        questionType: qType,
+        sourceReference: item.sourceReference?.trim() || meta.sourceReference,
+        examYear: qType === "licensed" && typeof item.examYear === "number" ? item.examYear : null,
+        permissionStatus: meta.permissionStatus,
+        licenseReference: item.licenseReference?.trim() || meta.licenseReference || undefined,
+        importBatchId: meta.batchId,
+        reviewStatus: "draft",
+        active: false,
+        version: 1,
+        versionHistory: [],
+        createdBy: session.email,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      this.questionBank.set(questionId, record);
+      insertedIds.push(questionId);
+    }
+
+    if (insertedIds.length > 0) {
+      this.persistState();
+    }
+    return insertedIds;
+  }
+
+  public updateSourcedBatchRights(
+    session: VerifiedAuthSession,
+    questionIds: string[],
+    permissionStatus: SourcingPermissionStatus,
+    licenseReference: string,
+    approveNow: boolean
+  ): string[] {
+    if (!this.isStaffModerator(session)) {
+      return [];
+    }
+    const now = new Date().toISOString();
+    const updatedIds: string[] = [];
+
+    for (const qId of questionIds) {
+      const existing = this.questionBank.get(qId);
+      if (!existing) continue;
+      existing.permissionStatus = permissionStatus;
+      if (licenseReference) existing.licenseReference = licenseReference;
+      if (approveNow && permissionStatus === "verified") {
+        existing.reviewStatus = "approved";
+        existing.active = true;
+      } else if (permissionStatus !== "verified") {
+        existing.reviewStatus = "draft";
+        existing.active = false;
+      }
+      existing.updatedAt = now;
+      this.questionBank.set(qId, existing);
+      updatedIds.push(qId);
+    }
+
+    if (updatedIds.length > 0) {
+      this.persistState();
+    }
+    return updatedIds;
   }
 
   public updateBankQuestion(
@@ -1803,6 +1947,12 @@ export class ServerJambEngine {
     }
 
     existing.reviewStatus = payload.reviewStatus;
+    if (payload.reviewStatus === "approved" && (existing.permissionStatus === "pending_rights" || existing.permissionStatus === "restricted")) {
+      return {
+        statusCode: 400,
+        error: "Cannot approve item while permissionStatus is pending_rights or restricted."
+      };
+    }
     existing.active =
       payload.reviewStatus === "approved"
         ? typeof payload.active === "boolean"
@@ -1820,6 +1970,19 @@ export class ServerJambEngine {
   public setPersistencePathForTesting(filePath: string | null): void {
     if (process.env.MOOS_SKIP_AUTO_LISTEN === "true" || process.env.NODE_ENV === "test") {
       this.persistenceFilePath = filePath ? path.resolve(filePath) : null;
+    }
+  }
+
+  public simulateRestartReloadForTesting(): void {
+    if (process.env.MOOS_SKIP_AUTO_LISTEN === "true" || process.env.NODE_ENV === "test") {
+      this.examSessions.clear();
+      this.examResults.clear();
+      this.practiceSessions.clear();
+      this.learnerProgress.clear();
+      this.questionReports.clear();
+      this.processedSyncKeys.clear();
+      this.seedInitialBank();
+      this.loadPersistedState();
     }
   }
 

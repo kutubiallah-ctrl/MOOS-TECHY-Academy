@@ -73,6 +73,10 @@ export interface JambQuestionRecord {
   syllabusReference: string;
   questionType: JambQuestionType;
   sourceReference: string;
+  examYear?: number | null;
+  permissionStatus?: "verified" | "pending_rights" | "restricted";
+  licenseReference?: string;
+  importBatchId?: string;
   reviewStatus: JambQuestionReviewStatus;
   active: boolean;
   version: number;
@@ -96,6 +100,9 @@ export interface SanitizedJambExamQuestion {
   options: Record<JambOptionKey, string>;
   difficulty: JambDifficulty;
   syllabusReference: string;
+  questionType?: JambQuestionType;
+  examYear?: number | null;
+  sourceReference?: string;
   version: number;
 }
 

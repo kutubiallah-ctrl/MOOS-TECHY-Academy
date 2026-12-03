@@ -8,8 +8,10 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Upload,
   XCircle
 } from "lucide-react";
+import { PastQuestionSourcingPanel } from "../sourcing/PastQuestionSourcingPanel";
 import {
   JambDifficulty,
   JambOptionKey,
@@ -23,7 +25,7 @@ import { JAMB_SUBJECTS, getJambSubjectSyllabusNodes } from "../../data/jamb";
 import { jambService } from "../../services/jambService";
 
 export const JambTeacherStudioTab: React.FC = () => {
-  const [subTab, setSubTab] = useState<"queue" | "author" | "reports">("queue");
+  const [subTab, setSubTab] = useState<"queue" | "author" | "sourcing" | "reports">("queue");
   const [questions, setQuestions] = useState<JambQuestionRecord[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [reports, setReports] = useState<JambQuestionReport[]>([]);
@@ -250,6 +252,18 @@ export const JambTeacherStudioTab: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => setSubTab("sourcing")}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                subTab === "sourcing"
+                  ? "border-sky-600 bg-sky-600 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Authorised Sourcing &amp; Import</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setSubTab("reports")}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 ${
                 subTab === "reports"
@@ -409,14 +423,20 @@ export const JambTeacherStudioTab: React.FC = () => {
 
                   <p className="text-xs font-medium text-slate-900">{q.question}</p>
                   <p className="text-[11px] text-slate-600">
-                    Answer: <strong className="font-mono">{q.correctAnswer}</strong> · Source:{" "}
-                    {q.questionType} ({q.sourceReference})
+                    Answer: <strong className="font-mono">{q.correctAnswer}</strong> · Type:{" "}
+                    {q.questionType} · Year: <strong>{q.examYear ?? "N/A (Original)"}</strong> · Rights:{" "}
+                    <strong>{q.permissionStatus || "verified"}</strong> · Source: {q.sourceReference}
                   </p>
                 </div>
               ))}
             </div>
           )}
         </div>
+      )}
+
+      {/* SubTab 2b: Authorised Past-Question Sourcing & Quarantine Import */}
+      {subTab === "sourcing" && (
+        <PastQuestionSourcingPanel defaultTargetBank="jamb" onBatchChanged={loadData} />
       )}
 
       {/* SubTab 2: Author / Edit Form */}

@@ -357,6 +357,46 @@
         "cloudSyncedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["reportId", "questionId", "subject", "reporterEmail", "ownerUid", "issueType", "description", "status", "createdAt"]
+    },
+    "SourcingImportBatchRecord": {
+      "title": "SourcingImportBatchRecord",
+      "description": "Copyright-governed past-question sourcing import batch with provenance and rights verification state",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetBank": { "type": "string", "enum": ["jamb", "waec"] },
+        "sourceId": { "type": "string", "maxLength": 128 },
+        "sourceReference": { "type": "string", "maxLength": 240 },
+        "licenseReference": { "type": "string", "maxLength": 240 },
+        "permissionStatus": { "type": "string", "enum": ["verified", "pending_rights", "restricted"] },
+        "batchStatus": { "type": "string", "enum": ["quarantined_draft", "partially_approved", "approved", "rejected"] },
+        "importedCount": { "type": "number" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedBy": { "type": "string", "maxLength": 255 },
+        "uploadedAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["batchId", "targetBank", "sourceId", "sourceReference", "permissionStatus", "batchStatus", "importedCount", "ownerUid", "uploadedBy", "uploadedAt"]
+    },
+    "WaecUnitAssignmentRecord": {
+      "title": "WaecUnitAssignmentRecord",
+      "description": "Teacher-assigned WAEC SS3 mastery unit or recommended remediation item for a specific student",
+      "type": "object",
+      "properties": {
+        "assignmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedByEmail": { "type": "string", "maxLength": 255 },
+        "subject": { "type": "string", "maxLength": 64 },
+        "topicId": { "type": "string", "maxLength": 128 },
+        "assignmentType": { "type": "string", "enum": ["learning_unit", "remediation"] },
+        "status": { "type": "string", "enum": ["assigned", "in_progress", "completed"] },
+        "note": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["assignmentId", "studentEmail", "ownerUid", "assignedByEmail", "subject", "topicId", "assignmentType", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -439,6 +479,14 @@
     "/waecQuestionReports/{reportId}": {
       "schema": "WaecQuestionReportRecord",
       "description": "WAEC SS3 question quality reports isolated by reporter and staff"
+    },
+    "/sourcingImportBatches/{batchId}": {
+      "schema": "SourcingImportBatchRecord",
+      "description": "Staff-governed past-question import batches with provenance and license verification"
+    },
+    "/waecUnitAssignments/{assignmentId}": {
+      "schema": "WaecUnitAssignmentRecord",
+      "description": "Teacher-assigned WAEC SS3 units and remediation tasks isolated per student and staff"
     }
   }
 }
