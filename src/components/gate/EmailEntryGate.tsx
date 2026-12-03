@@ -1,16 +1,19 @@
 /**
  * MOOS ACADEMY — WELCOME & AUTHENTICATION GATEWAY
  *
- * Security Hardening (Strategic Development Directive 002):
- * - Zero hardcoded owner emails, zero one-click owner tabs, zero pre-auth directory buttons.
- * - Zero passwordless login or auto-elevation indicators on the public entry screen.
- * - Requires real server-verified email + password OR verified Firebase Authentication.
- * - Public registration is strictly limited to Learner and Teacher accounts.
+ * Restored P0 Architecture:
+ * - Clearly distinguishes 3 authentication paths:
+ *   A. Founder / Owner Sign In (server-verified Firebase/credential owner recognition + MFA)
+ *   B. General User Sign In (verified email/password or Google Firebase Auth)
+ *   C. Public User Registration (strictly Learner or Teacher roles; zero Owner/Admin self-assignment)
+ * - Zero hardcoded owner emails, zero one-click owner access, zero email-only verification bypass.
+ * - Full Firebase Multi-Factor Authentication (auth/multi-factor-auth-required) TOTP resolution.
  */
 
 import React, { useState } from "react";
 import {
   ShieldAlert,
+  ShieldCheck,
   UserPlus,
   LogIn,
   AlertTriangle,
@@ -19,10 +22,12 @@ import {
   BookOpen,
   GraduationCap,
   Sparkles,
-  Lock
+  Lock,
+  Crown
 } from "lucide-react";
 import {
   createUserWithEmailAndPassword,
+  getMultiFactorResolver,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -30,16 +35,46 @@ import {
 } from "firebase/auth";
 import { auth, googleProvider } from "../../firebase";
 import { emailAllowlistService } from "../../services/emailAllowlistService";
-import { VerifiedAuthSession } from "../../types/emailAllowlist";
+import { mfaService } from "../../services/mfaService";
+import { MfaModal } from "../mfa/MfaModal";
+import { GateVerificationResult, VerifiedAuthSession } from "../../types/emailAllowlist";
 
 export interface EmailEntryGateProps {
-  onAccessGranted: (email: string, token: string, session?: VerifiedAuthSession | null) => void;
+  onAccessGranted: (
+    email: string,
+    token: string,
+    session?: VerifiedAuthSession | null,
+    options?: { viaFounderGate?: boolean }
+  ) => void;
+}
+
+type AuthMode = "signin" | "signup" | "founder";
+
+function resolveInitialAuthMode(): AuthMode {
+  if (typeof window === "undefined") return "signin";
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get("mode")?.toLowerCase();
+  const view = params.get("view")?.toLowerCase();
+  const path = window.location.pathname.toLowerCase();
+  if (mode === "founder" || mode === "owner" || view === "owner_directory" || path.includes("owner") || path.includes("founder")) {
+    return "founder";
+  }
+  if (mode === "signup" || mode === "register") {
+    return "signup";
+  }
+  return "signin";
+}
+
+function isFirebaseMfaRequiredError(err: any): boolean {
+  const code = err?.code || "";
+  const msg = err?.message || "";
+  return code === "auth/multi-factor-auth-required" || msg.includes("multi-factor-auth-required");
 }
 
 export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted }) => {
-  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [authMode, setAuthMode] = useState<AuthMode>(() => resolveInitialAuthMode());
 
-  // Sign-In fields
+  // Sign-In & Founder Sign-In fields
   const [signInEmail, setSignInEmail] = useState("");
   const [signInPassword, setSignInPassword] = useState("");
 
@@ -50,6 +85,16 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
   const [signUpRole, setSignUpRole] = useState<"learner" | "teacher">("learner");
   const [signUpLevel, setSignUpLevel] = useState("senior_secondary");
 
+  // MFA challenge state (supports both Firebase Identity Platform TOTP resolver & institutional TOTP profile)
+  const [pendingMfaChallenge, setPendingMfaChallenge] = useState<{
+    kind: "FIREBASE_RESOLVER" | "INSTITUTIONAL_TOTP";
+    userId: string;
+    email: string;
+    viaFounderGate: boolean;
+    pendingSession?: VerifiedAuthSession;
+    pendingToken?: string;
+  } | null>(null);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error" | "info";
@@ -57,14 +102,75 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
     message: string;
   } | null>(null);
 
+  const isFounderMode = authMode === "founder";
+
+  const finalizeAuthenticatedEntry = async (
+    result: GateVerificationResult,
+    viaFounderGate: boolean,
+    displayLabel?: string
+  ) => {
+    const activeSession = result.session || emailAllowlistService.getActiveSession();
+
+    if (viaFounderGate && !activeSession?.isOwner) {
+      await emailAllowlistService.logoutSession();
+      if (auth.currentUser) {
+        await auth.signOut().catch(() => {});
+      }
+      setFeedback({
+        type: "error",
+        title: "OWNER PRIVILEGES NOT VERIFIED",
+        message: `Your account (${activeSession?.role || "non-owner"}) authenticated successfully, but the server verified it does not hold Founder / Owner privileges. Please use General User Sign In instead.`
+      });
+      return;
+    }
+
+    // Maintain institutional TOTP MFA enforcement if enrolled for this account
+    if (activeSession) {
+      const mfaKey = auth.currentUser?.uid || activeSession.email;
+      const enrolledProfile = mfaService.getMfaProfile(mfaKey) || mfaService.getMfaProfile(activeSession.email);
+      const needsInstitutionalMfa =
+        Boolean(enrolledProfile?.isEnrolled) &&
+        !activeSession.firebaseMfaSecondFactor &&
+        !mfaService.hasActiveAssurance(enrolledProfile!.userId);
+
+      if (needsInstitutionalMfa && result.serverVerificationToken) {
+        setPendingMfaChallenge({
+          kind: "INSTITUTIONAL_TOTP",
+          userId: enrolledProfile!.userId,
+          email: activeSession.email,
+          viaFounderGate,
+          pendingSession: activeSession,
+          pendingToken: result.serverVerificationToken
+        });
+        return;
+      }
+    }
+
+    setFeedback({
+      type: "success",
+      title: viaFounderGate && activeSession?.isOwner ? "FOUNDER ACCESS VERIFIED" : "ACCESS GRANTED",
+      message:
+        viaFounderGate && activeSession?.isOwner
+          ? `Server-verified Founder / Owner session active for ${displayLabel || result.email}. Opening governance console...`
+          : `Welcome back, ${displayLabel || result.entry?.fullName || result.email}. Opening MOOS Academy portal...`
+    });
+
+    setTimeout(() => {
+      onAccessGranted(result.email, result.serverVerificationToken!, activeSession, {
+        viaFounderGate
+      });
+    }, 220);
+  };
+
   // =========================================================================
-  // VERIFIED EMAIL + PASSWORD SIGN-IN (FIREBASE AUTH + SERVER CREDENTIAL CHECK)
+  // VERIFIED EMAIL + PASSWORD SIGN-IN (USED FOR GENERAL SIGN IN & FOUNDER GATE)
   // =========================================================================
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     const email = signInEmail.trim();
     if (!email || !signInPassword) return;
 
+    const viaFounderGate = authMode === "founder";
     setIsSubmitting(true);
     setFeedback(null);
 
@@ -76,22 +182,11 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
       });
 
       if (serverResult.isAllowed && serverResult.serverVerificationToken) {
-        setFeedback({
-          type: "success",
-          title: "ACCESS GRANTED",
-          message: `Welcome back, ${serverResult.entry?.fullName || "scholar"}. Opening MOOS Academy portal...`
-        });
-        setTimeout(() => {
-          onAccessGranted(
-            serverResult.email,
-            serverResult.serverVerificationToken!,
-            serverResult.session || emailAllowlistService.getActiveSession()
-          );
-        }, 250);
+        await finalizeAuthenticatedEntry(serverResult, viaFounderGate, serverResult.entry?.fullName);
         return;
       }
 
-      // 2. Fallback to Firebase Auth Email + Password (for Firebase-registered accounts)
+      // 2. Authenticate against Firebase Auth Email + Password
       try {
         const cred = await signInWithEmailAndPassword(auth, email, signInPassword);
         if (!cred.user.emailVerified) {
@@ -107,22 +202,32 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
         const idToken = await cred.user.getIdToken(true);
         const exchange = await emailAllowlistService.exchangeFirebaseIdToken(idToken);
         if (exchange.isAllowed && exchange.serverVerificationToken) {
-          setFeedback({
-            type: "success",
-            title: "ACCESS GRANTED",
-            message: `Welcome back, ${cred.user.displayName || exchange.email}. Unlocking academy portal...`
-          });
-          setTimeout(() => {
-            onAccessGranted(
-              exchange.email,
-              exchange.serverVerificationToken!,
-              exchange.session || emailAllowlistService.getActiveSession()
-            );
-          }, 250);
+          await finalizeAuthenticatedEntry(exchange, viaFounderGate, cred.user.displayName || exchange.email);
           return;
         }
-      } catch {
-        // Fall through cleanly to unified invalid credentials notice
+        setFeedback({
+          type: "error",
+          title: "AUTHENTICATION DENIED",
+          message: exchange.message || "Unable to verify session with server."
+        });
+        return;
+      } catch (fbErr: any) {
+        if (isFirebaseMfaRequiredError(fbErr)) {
+          const resolver = getMultiFactorResolver(auth, fbErr);
+          mfaService.setActiveSignInResolver(resolver);
+          setPendingMfaChallenge({
+            kind: "FIREBASE_RESOLVER",
+            userId: resolver.hints[0]?.uid || email,
+            email,
+            viaFounderGate
+          });
+          setFeedback({
+            type: "info",
+            title: "SECOND-FACTOR VERIFICATION REQUIRED",
+            message: "Complete your authenticator TOTP challenge to finish signing in."
+          });
+          return;
+        }
       }
 
       setFeedback({
@@ -142,9 +247,10 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
   };
 
   // =========================================================================
-  // VERIFIED GOOGLE / FIREBASE SIGN-IN (SERVER JWT VERIFICATION)
+  // VERIFIED GOOGLE / FIREBASE SIGN-IN (SERVER JWT VERIFICATION + MFA SUPPORT)
   // =========================================================================
   const handleGoogleSignIn = async () => {
+    const viaFounderGate = authMode === "founder";
     setIsSubmitting(true);
     setFeedback(null);
     try {
@@ -160,18 +266,7 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
       const idToken = await cred.user.getIdToken(true);
       const exchange = await emailAllowlistService.exchangeFirebaseIdToken(idToken);
       if (exchange.isAllowed && exchange.serverVerificationToken) {
-        setFeedback({
-          type: "success",
-          title: "AUTHENTICATED",
-          message: `Signed in as ${exchange.email}. Loading workspace...`
-        });
-        setTimeout(() => {
-          onAccessGranted(
-            exchange.email,
-            exchange.serverVerificationToken!,
-            exchange.session || emailAllowlistService.getActiveSession()
-          );
-        }, 250);
+        await finalizeAuthenticatedEntry(exchange, viaFounderGate, cred.user.displayName || exchange.email);
       } else {
         setFeedback({
           type: "error",
@@ -180,6 +275,32 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
         });
       }
     } catch (err: any) {
+      if (isFirebaseMfaRequiredError(err)) {
+        try {
+          const resolver = getMultiFactorResolver(auth, err);
+          mfaService.setActiveSignInResolver(resolver);
+          setPendingMfaChallenge({
+            kind: "FIREBASE_RESOLVER",
+            userId: resolver.hints[0]?.uid || signInEmail.trim() || "firebase_user",
+            email: signInEmail.trim() || "Authenticated Google Account",
+            viaFounderGate
+          });
+          setFeedback({
+            type: "info",
+            title: "SECOND-FACTOR VERIFICATION REQUIRED",
+            message: "Please enter the 6-digit code from your authenticator app to complete Firebase sign-in."
+          });
+          return;
+        } catch (resolverErr: any) {
+          setFeedback({
+            type: "error",
+            title: "MFA CHALLENGE ERROR",
+            message: resolverErr?.message || "Unable to initialize multi-factor authentication prompt."
+          });
+          return;
+        }
+      }
+
       if (err?.code !== "auth/popup-closed-by-user" && err?.code !== "auth/cancelled-popup-request") {
         setFeedback({
           type: "error",
@@ -190,6 +311,77 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
               : err?.message || "Federated sign-in did not complete."
         });
       }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // =========================================================================
+  // MFA CHALLENGE COMPLETION HANDLER
+  // =========================================================================
+  const handleMfaChallengeSuccess = async () => {
+    const context = pendingMfaChallenge;
+    setPendingMfaChallenge(null);
+    if (!context) return;
+
+    if (context.kind === "INSTITUTIONAL_TOTP" && context.pendingSession && context.pendingToken) {
+      onAccessGranted(context.email, context.pendingToken, context.pendingSession, {
+        viaFounderGate: context.viaFounderGate
+      });
+      return;
+    }
+
+    // Firebase Identity Platform resolver succeeded -> exchange freshly issued post-MFA ID token
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setFeedback({
+        type: "error",
+        title: "SESSION INCOMPLETE",
+        message: "Second factor succeeded, but no Firebase user session was available. Please try again."
+      });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const idToken = await currentUser.getIdToken(true);
+      const exchange = await emailAllowlistService.exchangeFirebaseIdToken(idToken);
+      if (exchange.isAllowed && exchange.serverVerificationToken) {
+        const activeSession = exchange.session || emailAllowlistService.getActiveSession();
+        if (context.viaFounderGate && !activeSession?.isOwner) {
+          await emailAllowlistService.logoutSession();
+          await auth.signOut().catch(() => {});
+          setFeedback({
+            type: "error",
+            title: "OWNER PRIVILEGES NOT VERIFIED",
+            message: `Authenticated as '${activeSession?.role || "user"}', which does not hold server-verified Founder / Owner privileges.`
+          });
+          return;
+        }
+
+        setFeedback({
+          type: "success",
+          title: context.viaFounderGate ? "FOUNDER MFA & SESSION VERIFIED" : "MFA & SESSION VERIFIED",
+          message: `Authenticated as ${exchange.email}. Entering MOOS Academy...`
+        });
+        setTimeout(() => {
+          onAccessGranted(exchange.email, exchange.serverVerificationToken!, activeSession, {
+            viaFounderGate: context.viaFounderGate
+          });
+        }, 200);
+      } else {
+        setFeedback({
+          type: "error",
+          title: "AUTHENTICATION DENIED",
+          message: exchange.message || "Server session exchange failed after MFA."
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        title: "SESSION EXCHANGE ERROR",
+        message: err?.message || "Failed to finalize authenticated session after MFA."
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -239,13 +431,14 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
         setFeedback({
           type: "success",
           title: "ENROLLMENT COMPLETED",
-          message: `Welcome, ${name}! Your scholar account has been created. Entering MOOS Academy...`
+          message: `Welcome, ${name}! Your ${signUpRole} account has been created. Entering MOOS Academy...`
         });
         setTimeout(() => {
           onAccessGranted(
             result.entry?.email || email,
             result.serverVerificationToken!,
-            result.session || emailAllowlistService.getActiveSession()
+            result.session || emailAllowlistService.getActiveSession(),
+            { viaFounderGate: false }
           );
         }, 250);
       } else {
@@ -291,9 +484,28 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Lock className="h-3.5 w-3.5 text-amber-400" />
-          <span className="hidden sm:inline">Authenticated Scholar Access</span>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            id="gate-header-founder-btn"
+            onClick={() => {
+              setAuthMode("founder");
+              setFeedback(null);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              isFounderMode
+                ? "bg-amber-500 text-slate-950 border-amber-400 shadow-md"
+                : "bg-slate-950/80 text-amber-300 border-amber-500/30 hover:bg-amber-500/15"
+            }`}
+          >
+            <Crown className="h-3.5 w-3.5" />
+            <span>Founder / Owner Sign In</span>
+          </button>
+
+          <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400">
+            <Lock className="h-3.5 w-3.5 text-amber-400" />
+            <span>Universal Auth Enforced</span>
+          </div>
         </div>
       </header>
 
@@ -304,7 +516,7 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
           <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold tracking-wide">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Public Scholar Enrollment Live</span>
+              <span>Authenticated Institutional Learning</span>
             </div>
 
             <div className="space-y-2">
@@ -312,8 +524,8 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
                 Mastery-Based STEM &amp; Multidisciplinary Learning
               </h1>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Welcome to MOOS Academy. Sign in or create a verified scholar account to unlock structured
-                programmed derivations, WAEC/NECO/JAMB Mastery Units, and Interactive Socratic AI Tutoring.
+                Welcome to MOOS Academy. Sign in or register as a verified scholar or educator to unlock structured
+                mastery units, WAEC/JAMB preparation, and Socratic AI Tutoring.
               </p>
             </div>
 
@@ -344,52 +556,93 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
             <div className="rounded-xl bg-slate-900/40 border border-slate-800 p-3 text-[11px] text-slate-400 flex items-start gap-2.5 text-left">
               <ShieldAlert className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold text-slate-200">Verified Access Policy:</span>
+                <span className="font-bold text-slate-200">Server-Authoritative Security Policy:</span>
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  All accounts require password verification or federated authentication before entering
-                  academic workspaces. Role privileges are enforced server-side.
+                  Every visitor must authenticate via password or verified Firebase Authentication before accessing the
+                  application. Privileges and owner governance are assigned exclusively by the backend.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Auth Card */}
+          {/* Right Column: 3-Mode Auth Card */}
           <div className="lg:col-span-6 w-full max-w-md mx-auto">
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl backdrop-blur-xl p-6 sm:p-7 space-y-5">
-              {/* Two-Tab Switcher Only: Sign In | Public Sign Up */}
-              <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <div
+              className={`rounded-2xl border bg-slate-900/95 shadow-2xl backdrop-blur-xl p-6 sm:p-7 space-y-5 transition ${
+                isFounderMode ? "border-amber-500/60 ring-1 ring-amber-500/20" : "border-slate-800"
+              }`}
+            >
+              {/* Three-Mode Switcher: A. General Sign In | B. Public Sign Up | C. Founder / Owner Sign In */}
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-950 p-1 border border-slate-800">
                 <button
                   type="button"
+                  id="gate-tab-signin"
                   onClick={() => {
                     setAuthMode("signin");
                     setFeedback(null);
                   }}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg transition ${
+                  className={`flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-lg transition cursor-pointer ${
                     authMode === "signin"
                       ? "bg-amber-500 text-slate-950 shadow-md font-extrabold"
                       : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  <LogIn className="h-3.5 w-3.5" />
-                  <span>Sign In</span>
+                  <LogIn className="h-3.5 w-3.5 shrink-0" />
+                  <span>User Sign In</span>
                 </button>
 
                 <button
                   type="button"
+                  id="gate-tab-signup"
                   onClick={() => {
                     setAuthMode("signup");
                     setFeedback(null);
                   }}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg transition ${
+                  className={`flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-lg transition cursor-pointer ${
                     authMode === "signup"
                       ? "bg-amber-500 text-slate-950 shadow-md font-extrabold"
                       : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  <UserPlus className="h-3.5 w-3.5" />
+                  <UserPlus className="h-3.5 w-3.5 shrink-0" />
                   <span>Public Sign Up</span>
                 </button>
+
+                <button
+                  type="button"
+                  id="gate-tab-founder"
+                  onClick={() => {
+                    setAuthMode("founder");
+                    setFeedback(null);
+                  }}
+                  className={`flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-lg transition cursor-pointer ${
+                    authMode === "founder"
+                      ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-md font-extrabold"
+                      : "text-amber-300/90 hover:text-amber-200 hover:bg-amber-500/10"
+                  }`}
+                >
+                  <Crown className="h-3.5 w-3.5 shrink-0" />
+                  <span>Founder</span>
+                </button>
               </div>
+
+              {/* Dedicated Founder / Owner Gate Banner */}
+              {isFounderMode && (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 flex items-start gap-3">
+                  <div className="h-8 w-8 rounded-lg bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
+                    <ShieldCheck className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-amber-300 tracking-wide uppercase">
+                      Founder / Owner Sign In
+                    </p>
+                    <p className="text-[11px] text-slate-300 leading-relaxed mt-0.5">
+                      Authenticate with your authorized Google / Firebase identity or verified owner credentials.
+                      Second-factor MFA and server-side owner verification remain strictly enforced.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Feedback Alert */}
               {feedback && (
@@ -397,12 +650,16 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
                   className={`p-3.5 rounded-xl border text-xs space-y-1 ${
                     feedback.type === "success"
                       ? "bg-emerald-950/70 border-emerald-800 text-emerald-200"
+                      : feedback.type === "info"
+                      ? "bg-amber-950/60 border-amber-800 text-amber-200"
                       : "bg-red-950/70 border-red-800 text-red-200"
                   }`}
                 >
                   <div className="flex items-center gap-2 font-bold">
                     {feedback.type === "success" ? (
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                    ) : feedback.type === "info" ? (
+                      <ShieldCheck className="h-4 w-4 text-amber-400 shrink-0" />
                     ) : (
                       <AlertTriangle className="h-4 w-4 text-red-400 shrink-0" />
                     )}
@@ -412,18 +669,42 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
                 </div>
               )}
 
-              {/* MODE 1: SIGN IN FORM */}
-              {authMode === "signin" && (
+              {/* MODE 1 & MODE 3: GENERAL SIGN IN OR FOUNDER / OWNER SIGN IN */}
+              {(authMode === "signin" || authMode === "founder") && (
                 <div className="space-y-4">
+                  {/* Federated Google / Firebase Sign In (Prominent in Founder mode, supported in both) */}
+                  {isFounderMode && (
+                    <>
+                      <button
+                        type="button"
+                        id="gate-founder-google-btn"
+                        disabled={isSubmitting}
+                        onClick={handleGoogleSignIn}
+                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold text-sm py-3 px-4 transition shadow-lg shadow-amber-950/30 cursor-pointer"
+                      >
+                        <ShieldCheck className="h-4 w-4 text-slate-950" />
+                        <span>Continue with Google (Founder Firebase Auth)</span>
+                      </button>
+
+                      <div className="relative flex py-0.5 items-center">
+                        <div className="flex-grow border-t border-slate-800"></div>
+                        <span className="flex-shrink mx-3 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                          Or Verified Email &amp; Password
+                        </span>
+                        <div className="flex-grow border-t border-slate-800"></div>
+                      </div>
+                    </>
+                  )}
+
                   <form onSubmit={handleSignIn} className="space-y-4">
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                        Email Address
+                        {isFounderMode ? "Authorized Owner Email" : "Email Address"}
                       </label>
                       <input
                         type="email"
                         required
-                        placeholder="scholar@example.com"
+                        placeholder={isFounderMode ? "owner@institution-email.com" : "scholar@example.com"}
                         value={signInEmail}
                         onChange={(e) => {
                           setSignInEmail(e.target.value);
@@ -451,49 +732,93 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
 
                     <button
                       type="submit"
+                      id={isFounderMode ? "gate-founder-submit-btn" : "gate-signin-submit-btn"}
                       disabled={isSubmitting || !signInEmail.trim() || !signInPassword}
-                      className="w-full flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold text-sm py-3 px-4 transition shadow-lg shadow-amber-950/30 cursor-pointer"
+                      className={`w-full flex items-center justify-center gap-2 rounded-xl font-extrabold text-sm py-3 px-4 transition shadow-lg cursor-pointer disabled:opacity-50 ${
+                        isFounderMode
+                          ? "border border-amber-400/50 bg-slate-950 hover:bg-slate-800 text-amber-300"
+                          : "bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-950/30"
+                      }`}
                     >
                       {isSubmitting ? (
-                        <RefreshCw className="h-4 w-4 animate-spin text-slate-950" />
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                      ) : isFounderMode ? (
+                        <Crown className="h-4 w-4" />
                       ) : (
                         <LogIn className="h-4 w-4 text-slate-950" />
                       )}
-                      <span>Sign In to Academy</span>
+                      <span>{isFounderMode ? "Verify Founder Credentials" : "Sign In to Academy"}</span>
                     </button>
                   </form>
 
-                  <div className="relative flex py-1 items-center">
-                    <div className="flex-grow border-t border-slate-800"></div>
-                    <span className="flex-shrink mx-3 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
-                      Or Federated Auth
-                    </span>
-                    <div className="flex-grow border-t border-slate-800"></div>
-                  </div>
+                  {!isFounderMode && (
+                    <>
+                      <div className="relative flex py-1 items-center">
+                        <div className="flex-grow border-t border-slate-800"></div>
+                        <span className="flex-shrink mx-3 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                          Or Federated Auth
+                        </span>
+                        <div className="flex-grow border-t border-slate-800"></div>
+                      </div>
 
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={handleGoogleSignIn}
-                    className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-100 font-bold text-xs py-2.5 px-4 transition"
-                  >
-                    <span>Continue with Google (Firebase Auth)</span>
-                  </button>
+                      <button
+                        type="button"
+                        id="gate-google-signin-btn"
+                        disabled={isSubmitting}
+                        onClick={handleGoogleSignIn}
+                        className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-100 font-bold text-xs py-2.5 px-4 transition cursor-pointer"
+                      >
+                        <span>Continue with Google (Firebase Auth)</span>
+                      </button>
 
-                  <div className="text-center pt-1">
-                    <span className="text-xs text-slate-400">First time visiting? </span>
-                    <button
-                      type="button"
-                      onClick={() => setAuthMode("signup")}
-                      className="text-xs font-bold text-amber-400 hover:text-amber-300 transition underline underline-offset-2"
-                    >
-                      Complete Public Sign-Up
-                    </button>
-                  </div>
+                      <div className="flex flex-col items-center gap-1.5 pt-1 text-center">
+                        <div>
+                          <span className="text-xs text-slate-400">First time visiting? </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAuthMode("signup");
+                              setFeedback(null);
+                            }}
+                            className="text-xs font-bold text-amber-400 hover:text-amber-300 transition underline underline-offset-2"
+                          >
+                            Complete Public Sign-Up
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode("founder");
+                            setFeedback(null);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300/90 hover:text-amber-200 transition"
+                        >
+                          <Crown className="h-3 w-3" />
+                          <span>Academy Founder / Owner? Sign in via Founder Gate</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  {isFounderMode && (
+                    <div className="text-center pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode("signin");
+                          setFeedback(null);
+                        }}
+                        className="text-xs font-bold text-slate-400 hover:text-white transition underline underline-offset-2"
+                      >
+                        Return to General User Sign In
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* MODE 2: PUBLIC SIGN-UP FORM */}
+              {/* MODE 2: PUBLIC SIGN-UP FORM (LEARNER / TEACHER ONLY) */}
               {authMode === "signup" && (
                 <form onSubmit={handleSignUp} className="space-y-3.5">
                   <div>
@@ -589,7 +914,10 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
                     <span className="text-xs text-slate-400">Already registered? </span>
                     <button
                       type="button"
-                      onClick={() => setAuthMode("signin")}
+                      onClick={() => {
+                        setAuthMode("signin");
+                        setFeedback(null);
+                      }}
                       className="text-xs font-bold text-amber-400 hover:text-amber-300 transition underline underline-offset-2"
                     >
                       Sign In Here
@@ -607,6 +935,25 @@ export const EmailEntryGate: React.FC<EmailEntryGateProps> = ({ onAccessGranted 
         <div>MOOS Academy &bull; Academic Mastery &amp; Verified Learning Architecture</div>
         <div className="text-slate-400 font-mono text-[11px]">NERDC / WAEC / NECO / JAMB Aligned</div>
       </footer>
+
+      {/* Interactive TOTP MFA Challenge Modal for Firebase MFA & Privileged Accounts */}
+      {pendingMfaChallenge && (
+        <MfaModal
+          isOpen={true}
+          onClose={() => {
+            mfaService.setActiveSignInResolver(null);
+            setPendingMfaChallenge(null);
+          }}
+          targetUserId={pendingMfaChallenge.userId}
+          targetUserEmail={pendingMfaChallenge.email}
+          mode="CHALLENGE"
+          title={pendingMfaChallenge.viaFounderGate ? "Founder Two-Factor Verification" : "Two-Factor Verification"}
+          description="Enter your 6-digit RFC 6238 authenticator code to complete sign-in."
+          onSuccess={() => {
+            void handleMfaChallengeSuccess();
+          }}
+        />
+      )}
     </div>
   );
 };

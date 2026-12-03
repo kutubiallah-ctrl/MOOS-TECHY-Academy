@@ -56,14 +56,19 @@ function resolveInitialView(): ActiveView {
 
 function MainAppContent({
   authSession,
+  initialFounderLanding,
   onSignOut
 }: {
   authSession: VerifiedAuthSession | null;
+  initialFounderLanding?: boolean;
   onSignOut: () => void;
 }) {
   const { profile, activeUnit, activeSkill, setActiveSkillAndUnit, recordDiagnosticResult, updateProfileInfo } = useLearner();
 
   const [activeView, setActiveView] = useState<ActiveView>(() => {
+    if (initialFounderLanding && authSession?.isOwner) {
+      return "owner_directory";
+    }
     const initial = resolveInitialView();
     if (PRIVILEGED_ADMIN_VIEWS.has(initial) && !authSession?.isAdminOrOwner) {
       return initial; // Will render explicit 403 Unauthorized screen inside <main>
@@ -323,7 +328,11 @@ function MainAppContent({
 
         {activeView === "owner_directory" && (
           isOwner && authSession ? (
-            <OwnerAllowlistManager currentOwnerEmail={authSession.email} onClose={() => navigateWithGuard("dashboard")} />
+            <OwnerAllowlistManager
+              currentOwnerEmail={authSession.email}
+              onClose={() => navigateWithGuard("dashboard")}
+              onNavigate={navigateWithGuard}
+            />
           ) : (
             <UnauthorizedViewCard title="403 — Verified Owner Access Required" onBack={() => navigateWithGuard("dashboard")} />
           )
@@ -440,6 +449,7 @@ export default function App() {
   const [authSession, setAuthSession] = useState<VerifiedAuthSession | null>(() =>
     emailAllowlistService.getActiveSession()
   );
+  const [enteredViaFounderGate, setEnteredViaFounderGate] = useState<boolean>(false);
   const [isRestoringSession, setIsRestoringSession] = useState<boolean>(
     () => !emailAllowlistService.hasGateAccess()
   );
@@ -465,6 +475,7 @@ export default function App() {
           await emailAllowlistService.logoutSession();
           if (active) {
             setAuthSession(null);
+            setEnteredViaFounderGate(false);
           }
         }
       }
@@ -487,20 +498,45 @@ export default function App() {
       }
     });
 
+    // Proactive session validity & renewal watcher
+    const sessionCheckInterval = setInterval(() => {
+      if (!active) return;
+      if (!emailAllowlistService.hasGateAccess()) {
+        setAuthSession(null);
+        return;
+      }
+      void emailAllowlistService
+        .refreshSessionIfNeeded(firebaseSyncService.getCurrentUser())
+        .then((refreshed) => {
+          if (active) {
+            setAuthSession(refreshed);
+          }
+        });
+    }, 60 * 1000);
+
     return () => {
       active = false;
       unsubscribe();
+      clearInterval(sessionCheckInterval);
     };
   }, []);
 
-  const handleAccessGranted = (_email: string, _token: string, session?: VerifiedAuthSession | null) => {
-    setAuthSession(session || emailAllowlistService.getActiveSession());
+  const handleAccessGranted = (
+    _email: string,
+    _token: string,
+    session?: VerifiedAuthSession | null,
+    options?: { viaFounderGate?: boolean }
+  ) => {
+    const resolvedSession = session || emailAllowlistService.getActiveSession();
+    setEnteredViaFounderGate(Boolean(options?.viaFounderGate && resolvedSession?.isOwner));
+    setAuthSession(resolvedSession);
     setIsRestoringSession(false);
   };
 
   const handleSignOut = () => {
     void emailAllowlistService.logoutSession();
     firebaseSyncService.signOutUser().catch(() => {});
+    setEnteredViaFounderGate(false);
     setAuthSession(null);
   };
 
@@ -523,7 +559,11 @@ export default function App() {
         <EmailEntryGate onAccessGranted={handleAccessGranted} />
       ) : (
         <LearnerProvider key={authSession.email}>
-          <MainAppContent authSession={authSession} onSignOut={handleSignOut} />
+          <MainAppContent
+            authSession={authSession}
+            initialFounderLanding={enteredViaFounderGate}
+            onSignOut={handleSignOut}
+          />
         </LearnerProvider>
       )}
 

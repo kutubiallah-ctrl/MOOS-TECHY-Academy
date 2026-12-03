@@ -295,6 +295,7 @@ export class ServerAuthGovernance {
     role: AllowlistRole;
     fullName?: string;
     authProvider?: "password" | "firebase";
+    firebaseMfaSecondFactor?: string | null;
     ttlMs?: number;
   }): { token: string; expiresAt: number; session: VerifiedAuthSession } {
     const norm = this.normalizeEmail(session.email);
@@ -312,6 +313,9 @@ export class ServerAuthGovernance {
       isOwner,
       isAdminOrOwner: isOwner || session.role === "admin",
       authProvider: session.authProvider || "password",
+      ...(session.firebaseMfaSecondFactor !== undefined
+        ? { firebaseMfaSecondFactor: session.firebaseMfaSecondFactor }
+        : {}),
       issuedAt,
       expiresAt
     };
@@ -323,6 +327,40 @@ export class ServerAuthGovernance {
       token: `${payloadB64}.${sig}`,
       expiresAt,
       session: claims
+    };
+  }
+
+  public refreshSession(
+    currentSession: VerifiedAuthSession
+  ): { statusCode: number; authenticated: boolean; serverVerificationToken?: string; session?: VerifiedAuthSession; message?: string } {
+    const norm = this.normalizeEmail(currentSession.email);
+    const entry = this.directory.get(norm);
+    if (entry && entry.status !== "ENABLED" && !this.isOwner(norm)) {
+      return {
+        statusCode: 403,
+        authenticated: false,
+        message: `Account '${norm}' is currently ${entry.status}.`
+      };
+    }
+
+    const isOwnerAccount = this.isOwner(norm);
+    const effectiveRole: AllowlistRole = isOwnerAccount
+      ? "owner"
+      : entry?.role || currentSession.role || "learner";
+
+    const { token, session } = this.issueSessionToken({
+      email: norm,
+      role: effectiveRole,
+      fullName: entry?.fullName || currentSession.fullName,
+      authProvider: currentSession.authProvider,
+      firebaseMfaSecondFactor: currentSession.firebaseMfaSecondFactor
+    });
+
+    return {
+      statusCode: 200,
+      authenticated: true,
+      serverVerificationToken: token,
+      session
     };
   }
 
@@ -609,6 +647,7 @@ export class ServerAuthGovernance {
     emailVerified?: boolean;
     uid?: string;
     name?: string;
+    secondFactor?: string | null;
     error?: string;
   }> {
     try {
@@ -660,7 +699,10 @@ export class ServerAuthGovernance {
         email: typeof payload.email === "string" ? this.normalizeEmail(payload.email) : undefined,
         emailVerified: payload.email_verified === true,
         uid: payload.sub,
-        name: typeof payload.name === "string" ? payload.name : undefined
+        name: typeof payload.name === "string" ? payload.name : undefined,
+        secondFactor: typeof payload?.firebase?.sign_in_second_factor === "string"
+          ? payload.firebase.sign_in_second_factor
+          : null
       };
     } catch (err: any) {
       return { valid: false, error: err?.message || "Token verification failed." };
@@ -739,7 +781,8 @@ export class ServerAuthGovernance {
       email: norm,
       role: assignedRole,
       fullName: existing.fullName,
-      authProvider: "firebase"
+      authProvider: "firebase",
+      firebaseMfaSecondFactor: verified.secondFactor ?? null
     });
 
     return {

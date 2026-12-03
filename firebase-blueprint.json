@@ -273,7 +273,7 @@
         "questionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "subject": { "type": "string", "maxLength": 64 },
         "topicId": { "type": "string", "maxLength": 128 },
-        "classification": { "type": "string", "enum": ["licensed_waec_past", "independent_waec_style", "other_verified_resource"] },
+        "classification": { "type": "string", "enum": ["licensed_waec_past", "independent_waec_style", "other_verified_resource", "textbook_exercise", "supplementary_moos_practice"] },
         "permissionStatus": { "type": "string", "enum": ["verified", "pending_rights", "restricted"] },
         "reviewStatus": { "type": "string", "enum": ["draft", "approved", "rejected"] },
         "active": { "type": "boolean" },

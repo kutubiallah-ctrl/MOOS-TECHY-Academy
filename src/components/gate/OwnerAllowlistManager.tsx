@@ -19,15 +19,19 @@ import {
 } from "lucide-react";
 import { emailAllowlistService } from "../../services/emailAllowlistService";
 import { AllowlistEntry, AllowlistRole, AllowlistStatus } from "../../types/emailAllowlist";
+import { MfaSettingsCard } from "../mfa/MfaSettingsCard";
+import type { ActiveView } from "../Navbar";
 
 export interface OwnerAllowlistManagerProps {
   currentOwnerEmail: string;
   onClose?: () => void;
+  onNavigate?: (view: ActiveView) => void;
 }
 
 export const OwnerAllowlistManager: React.FC<OwnerAllowlistManagerProps> = ({
   currentOwnerEmail,
-  onClose
+  onClose,
+  onNavigate
 }) => {
   const [entries, setEntries] = useState<AllowlistEntry[]>([]);
   const [newEmail, setNewEmail] = useState("");
@@ -125,27 +129,54 @@ export const OwnerAllowlistManager: React.FC<OwnerAllowlistManagerProps> = ({
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900">Owner User Directory &amp; Governance</h3>
+            <h3 className="text-base font-bold text-slate-900">Founder &amp; Owner Governance Console</h3>
             <p className="text-xs text-slate-500">
-              Server-verified account directory and access status governance
+              Server-verified account directory, institutional oversight, and TOTP MFA security controls
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-slate-100 text-slate-700">
             Signed in: <code className="font-mono text-slate-900 font-bold">{currentOwnerEmail}</code>
           </span>
+          {onNavigate && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate("development_guardian")}
+                className="text-xs font-bold text-emerald-700 hover:bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 transition"
+              >
+                Development Guardian
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate("saturation_studio")}
+                className="text-xs font-bold text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg border border-indigo-200 transition"
+              >
+                Content Saturation &amp; QA
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate("teacher_studio")}
+                className="text-xs font-bold text-amber-800 hover:bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 transition"
+              >
+                Curriculum &amp; Textbook Migration
+              </button>
+            </>
+          )}
           {onClose && (
             <button
               onClick={onClose}
               className="text-xs font-bold text-slate-500 hover:text-slate-800 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition"
             >
-              Close
+              Learner Hub
             </button>
           )}
         </div>
       </div>
+
+      <MfaSettingsCard userId={currentOwnerEmail} userEmail={currentOwnerEmail} />
 
       {feedback && (
         <div

@@ -392,6 +392,56 @@ export class EmailAllowlistService {
     }
   }
 
+  public async refreshSessionIfNeeded(
+    firebaseUser?: { email?: string | null; emailVerified?: boolean; getIdToken: (forceRefresh?: boolean) => Promise<string> } | null
+  ): Promise<VerifiedAuthSession | null> {
+    if (!this.hasGateAccess() || !this.activeSession) {
+      return null;
+    }
+    const remainingMs = this.activeSession.expiresAt - Date.now();
+    // Refresh proactively when fewer than 10 minutes remain
+    if (remainingMs > 10 * 60 * 1000) {
+      return this.getActiveSession();
+    }
+
+    if (this.activeSession.authProvider === "firebase" && firebaseUser && firebaseUser.emailVerified) {
+      try {
+        const freshToken = await firebaseUser.getIdToken(true);
+        const res = await this.exchangeFirebaseIdToken(freshToken);
+        if (res.isAllowed && res.session) {
+          return this.getActiveSession();
+        }
+      } catch {
+        // Fall through to /api/auth/refresh
+      }
+    }
+
+    if (typeof fetch !== "undefined") {
+      try {
+        const resp = await fetch("/api/auth/refresh", {
+          method: "POST",
+          headers: this.getAuthHeaders()
+        });
+        const data = (await resp.json().catch(() => ({}))) as {
+          authenticated?: boolean;
+          serverVerificationToken?: string;
+          session?: VerifiedAuthSession;
+        };
+        if (resp.ok && data.authenticated && data.serverVerificationToken) {
+          return this.setVerifiedSession(data.serverVerificationToken, data.session);
+        }
+        if (resp.status === 401 || resp.status === 403) {
+          this.revokeCurrentSession();
+          return null;
+        }
+      } catch {
+        // Keep current still-valid session on transient offline state
+      }
+    }
+
+    return this.getActiveSession();
+  }
+
   // =========================================================================
   // SERVER-AUTHORITATIVE OWNER DIRECTORY MANAGEMENT (BEARER TOKEN ONLY)
   // =========================================================================

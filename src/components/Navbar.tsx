@@ -228,6 +228,17 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {isAdminOrOwner && (
           <div className="flex items-center gap-3 text-[11px]">
+            {isOwner && (
+              <button
+                type="button"
+                id="nav-founder-console-btn"
+                onClick={() => onNavigate("owner_directory")}
+                className="text-amber-300 hover:text-amber-200 flex items-center gap-1 font-bold transition px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40"
+              >
+                <Shield className="h-3 w-3 text-amber-300" />
+                <span>Founder Console</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate("development_guardian")}
@@ -718,7 +729,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 title="Institutional Account Controls"
               >
                 <div className="h-5 w-5 rounded-lg flex items-center justify-center font-bold text-[10px] text-white bg-slate-900">
-                  {currentSession.role === "ADMIN" ? "AD" : currentSession.role === "TEACHER" ? "TC" : "LN"}
+                  {authSession?.isOwner ? "OW" : currentSession.role === "ADMIN" ? "AD" : currentSession.role === "TEACHER" ? "TC" : "LN"}
                 </div>
                 <div className="text-left hidden md:block">
                   <span className="block text-[11px] font-extrabold leading-tight truncate max-w-[100px]">

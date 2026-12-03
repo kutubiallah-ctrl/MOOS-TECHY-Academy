@@ -17,6 +17,7 @@ import {
 import { DIAGNOSTIC_ASSESSMENT_QUESTIONS } from "../data/curriculumData";
 import { PracticeQuestion, DiagnosticResult, EducationalLevel } from "../types/curriculum";
 import { evaluateMathematicalAnswer } from "../utils/mathEvaluator";
+import { emailAllowlistService } from "../services/emailAllowlistService";
 
 interface DiagnosticEngineProps {
   onCompleteDiagnostic: (result: DiagnosticResult) => void;
@@ -77,7 +78,7 @@ export const DiagnosticEngine: React.FC<DiagnosticEngineProps> = ({
     try {
       const response = await fetch("/api/tutor/diagnostic-analysis", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: emailAllowlistService.getAuthHeaders(),
         body: JSON.stringify({
           results: resultsPayload,
           targetLevel,

@@ -10,12 +10,16 @@ export type WaecSubjectId = WaecCoreSubjectId | (string & {});
 export type WaecQuestionClassification =
   | "licensed_waec_past"
   | "independent_waec_style"
-  | "other_verified_resource";
+  | "other_verified_resource"
+  | "textbook_exercise"
+  | "supplementary_moos_practice";
 
 export const WAEC_CLASSIFICATION_LABELS: Record<WaecQuestionClassification, string> = {
   licensed_waec_past: "A. Licensed WAEC Past Question",
   independent_waec_style: "B. Independently Authored WAEC-Style Question",
-  other_verified_resource: "C. Other Verified Educational Resource"
+  other_verified_resource: "C. Other Verified Educational Resource",
+  textbook_exercise: "D. Original MOOS Academy Textbook Exercise",
+  supplementary_moos_practice: "E. Supplementary MOOS Academy Practice Item"
 };
 
 export type WaecPermissionStatus = "verified" | "pending_rights" | "restricted";
@@ -58,6 +62,30 @@ export interface WaecLessonSection {
   commonTrap?: string;
 }
 
+export interface TextbookDefinitionItem {
+  term: string;
+  definition: string;
+}
+
+export interface TextbookTopicProvenance {
+  migrationId: string;
+  textbookTitle: string;
+  authorByline: string;
+  imprint: string;
+  educationalLevel: string;
+  chapterNumber: number;
+  sourceManuscriptFileName?: string;
+  sourceManuscriptSha256?: string;
+  definitions: TextbookDefinitionItem[];
+  guidedActivities: string[];
+  independentPractice: string[];
+  revisionNotes: string[];
+  tablesHtml: string[];
+  figureReferences: string[];
+  unresolvedIssuesCount: number;
+  chapterStatus: TextbookMigrationStatus;
+}
+
 export interface WaecTopicDefinition {
   topicId: string;
   subject: WaecSubjectId;
@@ -73,6 +101,7 @@ export interface WaecTopicDefinition {
   visualDiagramSvg?: string;
   visualDiagramCaption?: string;
   linkedCurriculumUnitIds: string[];
+  textbookProvenance?: TextbookTopicProvenance;
 }
 
 export interface WaecPaperPreset {
@@ -92,6 +121,10 @@ export interface WaecSubjectDefinition {
   shortLabel: string;
   waecCode: string;
   isPriorityCore: boolean;
+  trackType?: "waec_ss3" | "textbook_mastery";
+  educationalLevel?: string;
+  authorByline?: string;
+  imprint?: string;
   overview: string;
   paperStructureSummary: string;
   paperPresets: WaecPaperPreset[];
@@ -463,3 +496,167 @@ export interface WaecQuestionReport {
   resolvedAt?: string;
   resolvedBy?: string;
 }
+
+// ============================================================================
+// MOOS ACADEMY TEXTBOOK-TO-MASTERY-UNIT PORTING & READINESS REGISTER TYPES
+// ============================================================================
+
+export type TextbookMigrationWave = 1 | 2 | 3;
+
+export type TextbookMigrationStatus =
+  | "NOT STARTED"
+  | "INGESTION IN PROGRESS"
+  | "INGESTED"
+  | "VALIDATION IN PROGRESS"
+  | "VALIDATED"
+  | "PUBLISHED"
+  | "BLOCKED";
+
+export type TextbookIntegrationComponentStatus =
+  | "not_started"
+  | "in_progress"
+  | "verified"
+  | "published"
+  | "blocked";
+
+export interface TextbookMigrationSourceArtifact {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+  uploadedAt: string;
+  uploadedBy: string;
+  totalExtractedWords: number;
+  detectedChapterNumbers: number[];
+  excludedBoundaryChaptersDetected: number[];
+}
+
+export interface TextbookMigrationIssue {
+  issueId: string;
+  chapterNumber: number | null;
+  category:
+    | "unsupported_element"
+    | "missing_answer_key"
+    | "missing_section"
+    | "boundary_violation"
+    | "unparsed_diagram_or_image"
+    | "math_notation_warning"
+    | "sequence_prerequisite";
+  severity: "blocking" | "warning";
+  description: string;
+  sourceExcerpt?: string;
+  resolved: boolean;
+  resolutionNote?: string;
+  detectedAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+export interface TextbookChapterReconciliationReport {
+  chapterNumber: number;
+  chapterTitle: string;
+  sourceWordCount: number;
+  sourceSectionsDetected: number;
+  migratedLessonSectionsCount: number;
+  hasIntroduction: boolean;
+  hasLearningObjectives: boolean;
+  hasExplanations: boolean;
+  hasDefinitions: boolean;
+  hasWorkedExamples: boolean;
+  hasGuidedActivities: boolean;
+  hasIndependentPractice: boolean;
+  hasRevisionSummary: boolean;
+  hasEndOfChapterAssessment: boolean;
+  tablesPreservedCount: number;
+  figureReferencesCount: number;
+  unresolvedBlockingIssuesCount: number;
+  titleOnlyStubDetected: boolean;
+  passedReconciliation: boolean;
+  missingRequiredElements: string[];
+  warnings: string[];
+}
+
+export interface TextbookExtractedAssessmentSeed {
+  questionId: string;
+  questionFormat: WaecQuestionFormat;
+  classification: "textbook_exercise" | "supplementary_moos_practice";
+  stem: string;
+  mathExpression?: string;
+  options?: Record<WaecOptionKey, string>;
+  correctOption?: WaecOptionKey;
+  modelAnswerText?: string;
+  workedSolution: string[];
+  underlyingConcept: string;
+  difficulty: WaecDifficulty;
+}
+
+export interface MigratedChapterUnitRecord {
+  migrationId: string;
+  chapterNumber: number;
+  topicId: string;
+  subject: WaecSubjectId;
+  unitCode: string;
+  chapterTitle: string;
+  subtopics: string[];
+  introduction: string;
+  learningObjectives: string[];
+  lessonSections: WaecLessonSection[];
+  definitions: TextbookDefinitionItem[];
+  workedExamples: WaecWorkedExample[];
+  guidedActivities: string[];
+  independentPractice: string[];
+  revisionNotes: string[];
+  frequentlyMisunderstoodConcepts: string[];
+  tablesHtml: string[];
+  figureReferences: string[];
+  assessmentSeeds: TextbookExtractedAssessmentSeed[];
+  linkedQuestionIds: string[];
+  rawSourceText: string;
+  rawSourceHtml?: string;
+  contentHashSha256: string;
+  chapterStatus: TextbookMigrationStatus;
+  publishedToLearner: boolean;
+  reconciliation: TextbookChapterReconciliationReport;
+  ingestedAt: string;
+  validatedAt?: string;
+  validatedBy?: string;
+  publishedAt?: string;
+  publishedBy?: string;
+  checkpointVersion: number;
+}
+
+export interface TextbookMigrationRegisterEntry {
+  migrationId: string;
+  code: string;
+  textbookTitle: string;
+  subject: WaecSubjectId;
+  subjectDisplayName: string;
+  educationalLevel: string;
+  wave: TextbookMigrationWave;
+  authorByline: string;
+  imprint: string;
+  sourceManuscriptLabel: string;
+  readinessEligible: boolean;
+  prerequisiteMigrationId?: string;
+  totalAuthorisedChapters: number;
+  maxAuthorisedChapter: number;
+  excludedBoundaryNote?: string;
+  chaptersIngested: number;
+  chaptersValidated: number;
+  chaptersPublished: number;
+  lastCheckpointedChapter: number | null;
+  outstandingIssuesCount: number;
+  assessmentIntegrationStatus: TextbookIntegrationComponentStatus;
+  masteryIntegrationStatus: TextbookIntegrationComponentStatus;
+  remediationIntegrationStatus: TextbookIntegrationComponentStatus;
+  overallStatus: TextbookMigrationStatus;
+  sourceArtifact?: TextbookMigrationSourceArtifact;
+  issues: TextbookMigrationIssue[];
+  updatedAt: string;
+}
+
+export interface TextbookMigrationOverviewResponse {
+  register: TextbookMigrationRegisterEntry[];
+  chaptersByMigration: Record<string, MigratedChapterUnitRecord[]>;
+}
+

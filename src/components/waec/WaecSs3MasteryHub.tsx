@@ -37,6 +37,25 @@ interface WaecSs3MasteryHubProps {
   initialSubject?: WaecSubjectId;
 }
 
+function parseHtmlTableRows(tableHtml: string): string[][] {
+  const rowMatches = tableHtml.match(/<tr[\s\S]*?<\/tr>/gi) || [];
+  return rowMatches
+    .map((tr) => {
+      const cells = tr.match(/<t[hd][^>]*>[\s\S]*?<\/t[hd]>/gi) || [];
+      return cells.map((cell) =>
+        cell
+          .replace(/<[^>]+>/g, " ")
+          .replace(/&nbsp;/g, " ")
+          .replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/\s+/g, " ")
+          .trim()
+      );
+    })
+    .filter((r) => r.length > 0);
+}
+
 function formatMasteryLabel(status: WaecMasteryStatus): { label: string; colorClass: string } {
   switch (status) {
     case "mastered":
@@ -266,35 +285,76 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
           </div>
         </div>
 
-        {/* 5 Priority Subjects Selector Strip */}
+        {/* 5 Priority WAEC SS3 Subjects Selector Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-          {subjects.map((subj) => {
-            const active = subj.id === selectedSubject;
-            const summary = progress?.subjectSummaries?.[subj.id];
-            return (
-              <button
-                key={subj.id}
-                type="button"
-                onClick={() => handleSelectSubject(subj.id)}
-                className={`text-left rounded-xl border p-3 transition cursor-pointer ${
-                  active
-                    ? "border-indigo-400 bg-indigo-600/30 text-white"
-                    : "border-slate-700/80 bg-slate-800/60 text-slate-300 hover:bg-slate-800"
-                }`}
-              >
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span>{subj.name}</span>
-                  <span className="text-[11px] text-indigo-300">
-                    {summary?.masteredTopicsCount ?? 0}/{subj.topics.length}
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {countsBySubject[subj.id] || 0} items · {summary?.completionPct ?? 0}% mastered
-                </p>
-              </button>
-            );
-          })}
+          {subjects
+            .filter((subj) => subj.trackType !== "textbook_mastery")
+            .map((subj) => {
+              const active = subj.id === selectedSubject;
+              const summary = progress?.subjectSummaries?.[subj.id];
+              return (
+                <button
+                  key={subj.id}
+                  type="button"
+                  onClick={() => handleSelectSubject(subj.id)}
+                  className={`text-left rounded-xl border p-3 transition cursor-pointer ${
+                    active
+                      ? "border-indigo-400 bg-indigo-600/30 text-white"
+                      : "border-slate-700/80 bg-slate-800/60 text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span>{subj.name}</span>
+                    <span className="text-[11px] text-indigo-300">
+                      {summary?.masteredTopicsCount ?? 0}/{subj.topics.length}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    {countsBySubject[subj.id] || 0} items · {summary?.completionPct ?? 0}% mastered
+                  </p>
+                </button>
+              );
+            })}
         </div>
+
+        {/* Published MOOS Academy Textbook Mastery Tracks (Only appears for validated & published textbooks) */}
+        {subjects.some((subj) => subj.trackType === "textbook_mastery") && (
+          <div className="space-y-1.5 pt-1 border-t border-slate-800">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              MOOS Academy Published Textbook Mastery Units
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {subjects
+                .filter((subj) => subj.trackType === "textbook_mastery")
+                .map((subj) => {
+                  const active = subj.id === selectedSubject;
+                  const summary = progress?.subjectSummaries?.[subj.id];
+                  return (
+                    <button
+                      key={subj.id}
+                      type="button"
+                      onClick={() => handleSelectSubject(subj.id)}
+                      className={`text-left rounded-xl border p-3 transition cursor-pointer ${
+                        active
+                          ? "border-emerald-400 bg-emerald-600/25 text-white"
+                          : "border-slate-700/80 bg-slate-800/60 text-slate-300 hover:bg-slate-800"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span>{subj.name}</span>
+                        <span className="text-[11px] text-emerald-300">
+                          {summary?.masteredTopicsCount ?? 0}/{subj.topics.length} ch.
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {subj.educationalLevel || "MOOS Textbook"} · {countsBySubject[subj.id] || 0} exercises · {summary?.completionPct ?? 0}% mastered
+                      </p>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        )}
 
         {/* Mode Tabs */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -416,10 +476,22 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div className="space-y-1">
                   <p className="text-xs font-bold text-indigo-700">
-                    {activeTopicDef.unitCode} · SS3 Syllabus Topic
+                    {activeTopicDef.unitCode} ·{" "}
+                    {activeTopicDef.textbookProvenance
+                      ? `${activeTopicDef.textbookProvenance.textbookTitle} (${activeTopicDef.textbookProvenance.educationalLevel})`
+                      : "SS3 Syllabus Topic"}
                   </p>
                   <h3 className="text-lg font-extrabold text-slate-900">{activeTopicDef.title}</h3>
                   <p className="text-xs text-slate-600">{activeTopicDef.overview}</p>
+                  {activeTopicDef.textbookProvenance && (
+                    <p className="text-[11px] font-semibold text-emerald-800">
+                      Author: {activeTopicDef.textbookProvenance.authorByline} · Imprint:{" "}
+                      {activeTopicDef.textbookProvenance.imprint}
+                      {activeTopicDef.textbookProvenance.sourceManuscriptFileName
+                        ? ` · Source: ${activeTopicDef.textbookProvenance.sourceManuscriptFileName}`
+                        : ""}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -521,15 +593,116 @@ export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
                 ))}
               </div>
 
+              {/* Textbook Definitions & Key Terminology */}
+              {activeTopicDef.textbookProvenance &&
+                activeTopicDef.textbookProvenance.definitions.length > 0 && (
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4 text-xs space-y-2">
+                    <p className="font-bold text-sky-950">Definitions &amp; Key Terminology</p>
+                    <dl className="space-y-1.5">
+                      {activeTopicDef.textbookProvenance.definitions.map((def, idx) => (
+                        <div key={idx} className="text-slate-800">
+                          <dt className="font-bold inline">{def.term}: </dt>
+                          <dd className="inline">{def.definition}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+
+              {/* Preserved Manuscript Tables (Safely Parsed to React Table) */}
+              {activeTopicDef.textbookProvenance &&
+                activeTopicDef.textbookProvenance.tablesHtml.length > 0 && (
+                  <div className="space-y-3">
+                    <h4 className="text-sm font-extrabold text-slate-900">Reference Tables</h4>
+                    {activeTopicDef.textbookProvenance.tablesHtml.map((tblHtml, tIdx) => {
+                      const rows = parseHtmlTableRows(tblHtml);
+                      if (rows.length === 0) return null;
+                      return (
+                        <div key={tIdx} className="overflow-x-auto rounded-xl border border-slate-200">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
+                              <tr>
+                                {rows[0].map((cell, cIdx) => (
+                                  <th key={cIdx} className="px-3 py-2">
+                                    {cell}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {rows.slice(1).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                  {row.map((cell, cIdx) => (
+                                    <td key={cIdx} className="px-3 py-2 text-slate-700">
+                                      {cell}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+              {/* Guided & Independent Textbook Practice Activities */}
+              {activeTopicDef.textbookProvenance &&
+                (activeTopicDef.textbookProvenance.guidedActivities.length > 0 ||
+                  activeTopicDef.textbookProvenance.independentPractice.length > 0) && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    {activeTopicDef.textbookProvenance.guidedActivities.length > 0 && (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-1.5">
+                        <p className="font-bold text-emerald-950">Guided Learning Activities</p>
+                        <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                          {activeTopicDef.textbookProvenance.guidedActivities.map((act, idx) => (
+                            <li key={idx}>{act}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {activeTopicDef.textbookProvenance.independentPractice.length > 0 && (
+                      <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-1.5">
+                        <p className="font-bold text-indigo-950">Independent Practice Exercises</p>
+                        <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                          {activeTopicDef.textbookProvenance.independentPractice.map((item, idx) => (
+                            <li key={idx}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {/* Topic Revision Notes */}
+              {activeTopicDef.textbookProvenance &&
+                activeTopicDef.textbookProvenance.revisionNotes.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-1.5">
+                    <p className="font-bold text-slate-900">Topic Revision Summary</p>
+                    <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                      {activeTopicDef.textbookProvenance.revisionNotes.map((note, idx) => (
+                        <li key={idx}>{note}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
               {/* Frequently Misunderstood Concepts */}
-              <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 text-xs space-y-1">
-                <p className="font-bold text-amber-900">Frequently Misunderstood Concepts in WAEC</p>
-                <ul className="list-disc pl-4 space-y-0.5 text-amber-950">
-                  {activeTopicDef.frequentlyMisunderstoodConcepts.map((m, idx) => (
-                    <li key={idx}>{m}</li>
-                  ))}
-                </ul>
-              </div>
+              {activeTopicDef.frequentlyMisunderstoodConcepts.length > 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 text-xs space-y-1">
+                  <p className="font-bold text-amber-900">
+                    {activeTopicDef.textbookProvenance
+                      ? "Key Misconceptions & Caution Notes"
+                      : "Frequently Misunderstood Concepts in WAEC"}
+                  </p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-amber-950">
+                    {activeTopicDef.frequentlyMisunderstoodConcepts.map((m, idx) => (
+                      <li key={idx}>{m}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
         </div>

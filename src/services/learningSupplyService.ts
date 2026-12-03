@@ -23,6 +23,7 @@ import {
   ResourceProvenance
 } from "../types/learningSupply";
 import { VariationEngine } from "./variationEngine";
+import { emailAllowlistService } from "./emailAllowlistService";
 
 export class LearningSupplyService {
   private curriculum: ICurriculumService;
@@ -316,7 +317,7 @@ export class LearningSupplyService {
 
     const response = await fetch("/api/tutor/generate-practice", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: emailAllowlistService.getAuthHeaders(),
       body: JSON.stringify({
         skillId: skill.id,
         skillName: skill.title,

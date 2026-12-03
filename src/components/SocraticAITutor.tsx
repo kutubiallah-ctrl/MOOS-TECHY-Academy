@@ -159,7 +159,7 @@ export const SocraticAITutor: React.FC<SocraticAITutorProps> = ({
 
       const response = await fetch("/api/tutor/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: emailAllowlistService.getAuthHeaders(),
         body: JSON.stringify({
           message: text,
           context: {

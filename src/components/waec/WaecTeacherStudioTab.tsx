@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  BookMarked,
   CheckCircle2,
   Database,
   FileWarning,
@@ -9,6 +10,7 @@ import {
   ShieldCheck,
   XCircle
 } from "lucide-react";
+import { TextbookMigrationRegisterPanel } from "./TextbookMigrationRegisterPanel";
 import type {
   WaecOptionKey,
   WaecPermissionStatus,
@@ -23,7 +25,7 @@ import { WAEC_CLASSIFICATION_LABELS } from "../../types/waecSs3";
 import { waecService } from "../../services/waecService";
 
 export const WaecTeacherStudioTab: React.FC = () => {
-  const [subView, setSubView] = useState<"bank" | "reports">("bank");
+  const [subView, setSubView] = useState<"bank" | "reports" | "migrations">("bank");
   const [subjects, setSubjects] = useState<WaecSubjectDefinition[]>([]);
   const [questions, setQuestions] = useState<WaecQuestionRecord[]>([]);
   const [reports, setReports] = useState<WaecQuestionReport[]>([]);
@@ -114,7 +116,10 @@ export const WaecTeacherStudioTab: React.FC = () => {
     try {
       const topicObj = activeSubjectTopics.find((t) => t.topicId === topicId);
       const parsedYear =
-        classification === "independent_waec_style" || !examYear.trim()
+        classification === "independent_waec_style" ||
+        classification === "textbook_exercise" ||
+        classification === "supplementary_moos_practice" ||
+        !examYear.trim()
           ? null
           : Number(examYear);
 
@@ -219,6 +224,16 @@ export const WaecTeacherStudioTab: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setSubView("migrations")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              subView === "migrations" ? "bg-indigo-700 text-white" : "border border-slate-200 text-slate-700"
+            }`}
+          >
+            <BookMarked className="h-3.5 w-3.5" />
+            <span>Textbook Migration Register</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setShowCreateModal(true)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
           >
@@ -240,11 +255,16 @@ export const WaecTeacherStudioTab: React.FC = () => {
         </div>
       )}
 
-      {loading ? (
+      {loading && subView !== "migrations" ? (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-xs font-semibold text-slate-600">
           <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
           <span>Loading WAEC governance bank…</span>
         </div>
+      ) : subView === "migrations" ? (
+        <TextbookMigrationRegisterPanel
+          onStatusBanner={(msg) => setNotice(msg)}
+          onErrorBanner={(errMsg) => setError(errMsg)}
+        />
       ) : subView === "reports" ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
           <h4 className="text-sm font-bold text-slate-900">Learner Question Error Reports</h4>
@@ -462,6 +482,8 @@ export const WaecTeacherStudioTab: React.FC = () => {
                 <option value="independent_waec_style">B. Independently Authored WAEC-Style</option>
                 <option value="licensed_waec_past">A. Licensed WAEC Past Question</option>
                 <option value="other_verified_resource">C. Other Verified Resource</option>
+                <option value="textbook_exercise">D. Original MOOS Academy Textbook Exercise</option>
+                <option value="supplementary_moos_practice">E. Supplementary MOOS Academy Practice</option>
               </select>
 
               <select
@@ -476,13 +498,23 @@ export const WaecTeacherStudioTab: React.FC = () => {
 
               <input
                 type="number"
-                disabled={classification === "independent_waec_style"}
-                value={classification === "independent_waec_style" ? "" : examYear}
+                disabled={
+                  classification === "independent_waec_style" ||
+                  classification === "textbook_exercise" ||
+                  classification === "supplementary_moos_practice"
+                }
+                value={
+                  classification === "independent_waec_style" ||
+                  classification === "textbook_exercise" ||
+                  classification === "supplementary_moos_practice"
+                    ? ""
+                    : examYear
+                }
                 onChange={(e) => setExamYear(e.target.value)}
                 placeholder={
-                  classification === "independent_waec_style"
-                    ? "Exam Year: Null (Independent)"
-                    : "Verified WAEC Year (e.g. 2019)"
+                  classification === "licensed_waec_past" || classification === "other_verified_resource"
+                    ? "Verified WAEC Year (e.g. 2019)"
+                    : "Exam Year: Null (Non-Past Item)"
                 }
                 className="rounded-xl border border-slate-200 p-2 disabled:bg-slate-100"
               />

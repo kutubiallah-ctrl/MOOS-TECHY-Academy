@@ -11,6 +11,9 @@ import { doc, setDoc } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "../firebase";
 import { emailAllowlistService } from "./emailAllowlistService";
 import type {
+  MigratedChapterUnitRecord,
+  TextbookMigrationOverviewResponse,
+  TextbookMigrationRegisterEntry,
   WaecExamResult,
   WaecExamSession,
   WaecFlashcardItem,
@@ -484,6 +487,83 @@ class WaecSs3ClientService {
     );
     this.mirrorToFirestore("waecQuestionBank", res.question.questionId, res.question).catch(() => {});
     return res.question;
+  }
+
+  // =========================================================================
+  // TEXTBOOK-TO-MASTERY-UNIT MIGRATION REGISTER CLIENT METHODS
+  // =========================================================================
+
+  public async getMigrationOverview(): Promise<TextbookMigrationOverviewResponse> {
+    return this.apiRequest<TextbookMigrationOverviewResponse>("/api/waec/migrations");
+  }
+
+  public async ingestMigrationDocx(
+    migrationId: string,
+    file: File
+  ): Promise<{
+    entry: TextbookMigrationRegisterEntry;
+    ingestedChapters: MigratedChapterUnitRecord[];
+    excludedBoundaryChaptersDetected: number[];
+  }> {
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    const docxBase64 = btoa(binary);
+
+    return this.apiRequest(`/api/waec/migrations/${encodeURIComponent(migrationId)}/ingest-docx`, {
+      method: "POST",
+      body: JSON.stringify({
+        fileName: file.name,
+        mimeType: file.type,
+        docxBase64
+      })
+    });
+  }
+
+  public async validateMigrationChapter(
+    migrationId: string,
+    chapterNumber: number
+  ): Promise<{ entry: TextbookMigrationRegisterEntry; chapter: MigratedChapterUnitRecord }> {
+    return this.apiRequest(
+      `/api/waec/migrations/${encodeURIComponent(migrationId)}/chapters/${chapterNumber}/validate`,
+      { method: "POST" }
+    );
+  }
+
+  public async publishMigrationChapter(
+    migrationId: string,
+    chapterNumber: number
+  ): Promise<{ entry: TextbookMigrationRegisterEntry; chapter: MigratedChapterUnitRecord }> {
+    return this.apiRequest(
+      `/api/waec/migrations/${encodeURIComponent(migrationId)}/chapters/${chapterNumber}/publish`,
+      { method: "POST" }
+    );
+  }
+
+  public async publishAllValidatedMigrationChapters(
+    migrationId: string
+  ): Promise<{ entry: TextbookMigrationRegisterEntry; publishedChaptersCount: number }> {
+    return this.apiRequest(`/api/waec/migrations/${encodeURIComponent(migrationId)}/publish`, {
+      method: "POST"
+    });
+  }
+
+  public async resolveMigrationIssue(
+    migrationId: string,
+    issueId: string,
+    resolutionNote?: string
+  ): Promise<{ entry: TextbookMigrationRegisterEntry }> {
+    return this.apiRequest(
+      `/api/waec/migrations/${encodeURIComponent(migrationId)}/issues/${encodeURIComponent(issueId)}/resolve`,
+      {
+        method: "POST",
+        body: JSON.stringify({ resolutionNote })
+      }
+    );
   }
 }
 

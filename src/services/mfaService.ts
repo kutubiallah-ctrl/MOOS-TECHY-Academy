@@ -519,7 +519,8 @@ export class MfaService {
 
       return {
         success: true,
-        assuranceTicket
+        assuranceTicket,
+        resolvedUser: userCredential.user
       };
     } catch (err: any) {
       auditService.recordEvent({

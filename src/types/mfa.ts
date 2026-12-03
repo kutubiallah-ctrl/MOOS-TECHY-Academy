@@ -101,6 +101,7 @@ export interface MfaRateLimitStatus {
 export interface MfaVerificationResult {
   success: boolean;
   assuranceTicket?: MfaAssuranceTicket;
+  resolvedUser?: any;
   errorCode?:
     | "MFA_INVALID_CODE"
     | "MFA_CODE_EXPIRED"

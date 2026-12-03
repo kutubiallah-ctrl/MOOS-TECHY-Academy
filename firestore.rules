@@ -227,7 +227,7 @@ service cloud.firestore {
         isValidId(data.questionId) &&
         data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
         isValidId(data.topicId) &&
-        data.classification in ['licensed_waec_past', 'independent_waec_style', 'other_verified_resource'] &&
+        data.classification in ['licensed_waec_past', 'independent_waec_style', 'other_verified_resource', 'textbook_exercise', 'supplementary_moos_practice'] &&
         data.permissionStatus in ['verified', 'pending_rights', 'restricted'] &&
         data.reviewStatus in ['draft', 'approved', 'rejected'] &&
         data.active is bool &&

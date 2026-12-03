@@ -112,6 +112,12 @@ app.get("/api/auth/session", serverAuthGovernance.authenticateRequest, (req: Aut
   return res.json({ authenticated: true, session: req.authSession });
 });
 
+// Renew Active Server Session before expiry
+app.post("/api/auth/refresh", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverAuthGovernance.refreshSession(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
 // Logout & Server-Side Session Token Revocation
 app.post("/api/auth/logout", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
   const token = serverAuthGovernance.extractBearerToken(req);
@@ -234,8 +240,8 @@ app.post("/api/development-bridge/envelope", serverAuthGovernance.requireAdminOr
   });
 });
 
-// Interactive Subject Engine: Simulation & Recalculation Endpoint
-app.post("/api/interactive-engine/simulate", (req: Request, res: Response) => {
+// Interactive Subject Engine: Simulation & Recalculation Endpoint (Authenticated users only)
+app.post("/api/interactive-engine/simulate", serverAuthGovernance.authenticateRequest, (req: Request, res: Response) => {
   try {
     const { domain, parameters } = req.body;
     if (!domain) {
@@ -288,8 +294,8 @@ app.post("/api/interactive-engine/simulate", (req: Request, res: Response) => {
   }
 });
 
-// Socratic AI Tutor Chat Endpoint
-app.post("/api/tutor/chat", async (req: Request, res: Response) => {
+// Socratic AI Tutor Chat Endpoint (Authenticated users only)
+app.post("/api/tutor/chat", serverAuthGovernance.authenticateRequest, async (req: Request, res: Response) => {
   try {
     const { message, context, chatHistory } = req.body;
 
@@ -374,8 +380,8 @@ Please respond as Tutor Moos using Socratic pedagogical guidance.`;
   }
 });
 
-// Diagnostic test analysis endpoint
-app.post("/api/tutor/diagnostic-analysis", async (req: Request, res: Response) => {
+// Diagnostic test analysis endpoint (Authenticated users only)
+app.post("/api/tutor/diagnostic-analysis", serverAuthGovernance.authenticateRequest, async (req: Request, res: Response) => {
   try {
     const { results, targetLevel, curriculum } = req.body;
 
@@ -427,8 +433,8 @@ Generate a detailed analysis in JSON format with keys:
   }
 });
 
-// Generate dynamic practice problems
-app.post("/api/tutor/generate-practice", async (req: Request, res: Response) => {
+// Generate dynamic practice problems (Authenticated users only)
+app.post("/api/tutor/generate-practice", serverAuthGovernance.authenticateRequest, async (req: Request, res: Response) => {
   try {
     const { skillId, skillName, unitId, unitName, difficulty, targetLevel } = req.body;
 
@@ -1308,7 +1314,11 @@ app.post("/api/waec/remediate", serverAuthGovernance.authenticateRequest, async 
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
-        contents: `You are a master Nigerian WAEC/WASSCE SS3 educator. Diagnose the learner's missed items below and produce targeted, encouraging concept-repair explanations plus 2 original practice check items (never claim they are real historical WAEC past questions).
+        contents: `You are a master Nigerian MOOS Academy educator. Diagnose the learner's missed items below and produce targeted, encouraging concept-repair explanations plus 2 original practice check items (never claim they are real historical WAEC past questions or original textbook problems).${
+          blueprint.textbookReferenceContext
+            ? `\n\nPrimary Original MOOS Academy Textbook Reference (cite and ground your explanations in this authoritative content):\n${blueprint.textbookReferenceContext}`
+            : ""
+        }
 
 Subject: ${blueprint.subject}
 Missed items JSON:
@@ -1539,6 +1549,78 @@ app.put("/api/waec/bank/:questionId", serverAuthGovernance.authenticateRequest, 
 
 app.patch("/api/waec/bank/:questionId/review", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
   const result = serverWaecEngine.reviewBankQuestion(req.authSession!, req.params.questionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+// MOOS Academy Textbook-to-Mastery-Unit Porting & Readiness Register Routes
+app.get("/api/waec/migrations", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getMigrationOverview(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/migrations/:migrationId/ingest-docx", serverAuthGovernance.authenticateRequest, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const result = await serverWaecEngine.ingestMigrationDocx(
+      req.authSession!,
+      req.params.migrationId,
+      req.body || {}
+    );
+    return res.status(result.statusCode).json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Failed to ingest .docx manuscript." });
+  }
+});
+
+app.post("/api/waec/migrations/:migrationId/chapters/ingest", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.ingestMigrationChapter(
+    req.authSession!,
+    req.params.migrationId,
+    req.body || {}
+  );
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/migrations/:migrationId/chapters/:chapterNumber/validate", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.validateMigrationChapter(
+    req.authSession!,
+    req.params.migrationId,
+    Number(req.params.chapterNumber)
+  );
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/migrations/:migrationId/chapters/:chapterNumber/publish", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.publishMigrationChapter(
+    req.authSession!,
+    req.params.migrationId,
+    Number(req.params.chapterNumber)
+  );
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/migrations/:migrationId/publish", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.publishAllValidatedMigrationChapters(
+    req.authSession!,
+    req.params.migrationId
+  );
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/migrations/:migrationId/issues/:issueId/resolve", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.resolveMigrationIssue(
+    req.authSession!,
+    req.params.migrationId,
+    req.params.issueId,
+    req.body?.resolutionNote
+  );
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/migrations/:migrationId/reconcile", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getMigrationReconciliation(
+    req.authSession!,
+    req.params.migrationId
+  );
   return res.status(result.statusCode).json(result);
 });
 

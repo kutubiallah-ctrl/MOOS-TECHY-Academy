@@ -19,8 +19,14 @@ import {
   WAEC_FLASHCARDS,
   WAEC_INITIAL_SUBJECTS
 } from "../src/data/waec";
+import {
+  textbookMigrationEngine,
+  type ChapterCheckpointInput
+} from "./textbookMigrationEngine";
 import type {
+  MigratedChapterUnitRecord,
   SanitizedWaecQuestion,
+  TextbookMigrationRegisterEntry,
   WaecDifficulty,
   WaecExamResult,
   WaecExamSession,
@@ -195,6 +201,7 @@ export class ServerWaecEngine {
     this.examResults.clear();
     this.learnerProgress.clear();
     this.questionReports.clear();
+    textbookMigrationEngine.resetForTesting();
     this.seedInitialBank();
   }
 
@@ -302,7 +309,12 @@ export class ServerWaecEngine {
         return false;
       }
     }
-    if (q.classification === "independent_waec_style" && q.examYear !== null) {
+    if (
+      (q.classification === "independent_waec_style" ||
+        q.classification === "textbook_exercise" ||
+        q.classification === "supplementary_moos_practice") &&
+      q.examYear !== null
+    ) {
       return false;
     }
     return true;
@@ -460,8 +472,14 @@ export class ServerWaecEngine {
     for (const s of WAEC_INITIAL_SUBJECTS) {
       map.set(s.id, {
         ...s,
+        trackType: s.trackType || "waec_ss3",
         topics: [...s.topics]
       });
+    }
+
+    // Merge ONLY published textbook mastery units (unpublished/ingested chapters remain invisible to learners)
+    for (const tbSubj of textbookMigrationEngine.buildPublishedTextbookSubjects()) {
+      map.set(tbSubj.id, tbSubj);
     }
 
     // Discover any dynamically authored WAEC subjects/topics in questionBank
@@ -1360,6 +1378,7 @@ export class ServerWaecEngine {
     error?: string;
     subject: WaecSubjectId;
     resolvedQuestions: Array<{ record: WaecQuestionRecord; chosenAnswer: string | null }>;
+    textbookReferenceContext?: string;
     fallbackPackage?: WaecRemediationPackage;
   } {
     const progress = this.getOrCreateProgress(session.email);
@@ -1434,6 +1453,22 @@ export class ServerWaecEngine {
       const subjDef = this.buildEffectiveSubjects().find((s) => s.id === record.subject);
       const topicDef = subjDef?.topics.find((t) => t.topicId === record.topicId);
       const section = topicDef?.lessonSections?.[0];
+      const publishedTextbook = textbookMigrationEngine.getPublishedChapterByTopicId(record.topicId);
+
+      let simplerLesson = section
+        ? `${section.keyRule} ${section.explanation}${section.commonTrap ? ` Watch out for this common trap: ${section.commonTrap}` : ""}`
+        : `${record.underlyingConcept}: ${record.workedSolution.join(" ")}`;
+
+      if (publishedTextbook) {
+        const { entry, chapter } = publishedTextbook;
+        const firstDef = chapter.definitions[0]
+          ? ` Key definition — ${chapter.definitions[0].term}: ${chapter.definitions[0].definition}.`
+          : "";
+        const firstEx = chapter.workedExamples[0]
+          ? ` Worked example (${chapter.workedExamples[0].title}): ${chapter.workedExamples[0].problemStatement} -> Answer: ${chapter.workedExamples[0].finalAnswer}.`
+          : "";
+        simplerLesson = `[Original Textbook Reference: ${entry.textbookTitle}, Chapter ${chapter.chapterNumber} ("${chapter.chapterTitle}") by ${entry.authorByline} · ${entry.imprint}] ${chapter.introduction}${firstDef} ${simplerLesson}${firstEx}`;
+      }
 
       return {
         questionId: record.questionId,
@@ -1444,11 +1479,29 @@ export class ServerWaecEngine {
         chosenAnswer,
         whyChosenOptionWasWrong: whyWrong,
         correctReasoningSteps: record.workedSolution,
-        simplerExplanatoryLesson: section
-          ? `${section.keyRule} ${section.explanation}${section.commonTrap ? ` Watch out for this common trap: ${section.commonTrap}` : ""}`
-          : `${record.underlyingConcept}: ${record.workedSolution.join(" ")}`
+        simplerExplanatoryLesson: simplerLesson
       };
     });
+
+    const textbookContextSnippets = topicIds
+      .map((tid) => textbookMigrationEngine.getPublishedChapterByTopicId(tid))
+      .filter((x): x is { entry: TextbookMigrationRegisterEntry; chapter: MigratedChapterUnitRecord } => Boolean(x))
+      .map(({ entry, chapter }) => ({
+        textbookTitle: entry.textbookTitle,
+        authorByline: entry.authorByline,
+        imprint: entry.imprint,
+        chapterNumber: chapter.chapterNumber,
+        chapterTitle: chapter.chapterTitle,
+        introduction: chapter.introduction,
+        definitions: chapter.definitions.slice(0, 4),
+        lessonSections: chapter.lessonSections.slice(0, 3),
+        workedExamples: chapter.workedExamples.slice(0, 2)
+      }));
+
+    const textbookReferenceContext =
+      textbookContextSnippets.length > 0
+        ? JSON.stringify(textbookContextSnippets, null, 2)
+        : undefined;
 
     const remediationExercises = resolvedQuestions.slice(0, 2).map(({ record }, idx) => ({
       exerciseId: `ai-rem-${record.topicId}-${idx + 1}`,
@@ -1474,7 +1527,7 @@ export class ServerWaecEngine {
       generatedAt: new Date().toISOString(),
       generationMode: "pedagogical-fallback",
       provenanceDisclosure:
-        "Remediation exercises are original AI/pedagogical drills for targeted concept repair and are NOT historical WAEC past questions.",
+        "Explanations cite verified MOOS Academy curriculum/textbook material; remediation drill exercises are AI/pedagogical simulations for targeted concept repair and are NOT historical WAEC past questions or original textbook problems.",
       summaryDiagnosis: `Targeted concept repair across ${topicIds.length} topic(s) focusing on ${fallbackItems
         .map((i) => i.underlyingConcept)
         .slice(0, 2)
@@ -1489,6 +1542,7 @@ export class ServerWaecEngine {
       statusCode: 200,
       subject,
       resolvedQuestions,
+      textbookReferenceContext,
       fallbackPackage
     };
   }
@@ -1792,8 +1846,13 @@ export class ServerWaecEngine {
     examYear: number | null;
     paper: string | null;
   }): string | null {
-    if (payload.classification === "independent_waec_style" && payload.examYear !== null) {
-      return "Independently authored WAEC-style questions MUST have examYear = null (never attach fabricated historical WAEC years).";
+    if (
+      (payload.classification === "independent_waec_style" ||
+        payload.classification === "textbook_exercise" ||
+        payload.classification === "supplementary_moos_practice") &&
+      payload.examYear !== null
+    ) {
+      return `${payload.classification} questions MUST have examYear = null (never attach fabricated historical WAEC years).`;
     }
     if (payload.classification === "licensed_waec_past") {
       const maxYear = new Date().getFullYear() + 1;
@@ -1824,7 +1883,9 @@ export class ServerWaecEngine {
     const classification: WaecQuestionClassification =
       body.classification || "independent_waec_style";
     const examYear =
-      classification === "independent_waec_style"
+      classification === "independent_waec_style" ||
+      classification === "textbook_exercise" ||
+      classification === "supplementary_moos_practice"
         ? null
         : typeof body.examYear === "number"
         ? body.examYear
@@ -1931,7 +1992,9 @@ export class ServerWaecEngine {
 
     const nextClassification = updates.classification ?? existing.classification;
     const nextExamYear =
-      nextClassification === "independent_waec_style"
+      nextClassification === "independent_waec_style" ||
+      nextClassification === "textbook_exercise" ||
+      nextClassification === "supplementary_moos_practice"
         ? null
         : updates.examYear !== undefined
         ? updates.examYear
@@ -2020,6 +2083,104 @@ export class ServerWaecEngine {
     this.questionBank.set(questionId, existing);
     this.persistState();
     return { statusCode: 200, question: existing };
+  }
+
+  // =========================================================================
+  // TEXTBOOK-TO-MASTERY-UNIT MIGRATION BRIDGE (WAVE 1 -> WAVE 2 -> WAVE 3)
+  // =========================================================================
+
+  private syncChapterQuestionsToBank(
+    entry: TextbookMigrationRegisterEntry,
+    chapter: MigratedChapterUnitRecord,
+    authorEmail: string
+  ): void {
+    const records = textbookMigrationEngine.buildQuestionRecordsForChapter(entry, chapter, authorEmail);
+    for (const rec of records) {
+      // Idempotent upsert by deterministic questionId (prevents duplicate items across checkpoint re-runs)
+      const existing = this.questionBank.get(rec.questionId);
+      if (existing) {
+        this.questionBank.set(rec.questionId, {
+          ...rec,
+          version: Math.max(existing.version + 1, rec.version),
+          createdAt: existing.createdAt
+        });
+      } else {
+        this.questionBank.set(rec.questionId, rec);
+      }
+    }
+    this.persistState();
+  }
+
+  public getMigrationOverview(session: VerifiedAuthSession) {
+    return textbookMigrationEngine.getOverview(session);
+  }
+
+  public async ingestMigrationDocx(
+    session: VerifiedAuthSession,
+    migrationId: string,
+    payload: { fileName: string; docxBase64: string; mimeType?: string }
+  ) {
+    return textbookMigrationEngine.ingestDocxManuscript(
+      session,
+      migrationId,
+      payload,
+      (entry, chapter) => this.syncChapterQuestionsToBank(entry, chapter, session.email)
+    );
+  }
+
+  public ingestMigrationChapter(
+    session: VerifiedAuthSession,
+    migrationId: string,
+    input: ChapterCheckpointInput
+  ) {
+    return textbookMigrationEngine.ingestChapterCheckpoint(
+      session,
+      migrationId,
+      input,
+      (entry, chapter) => this.syncChapterQuestionsToBank(entry, chapter, session.email)
+    );
+  }
+
+  public validateMigrationChapter(
+    session: VerifiedAuthSession,
+    migrationId: string,
+    chapterNumber: number
+  ) {
+    return textbookMigrationEngine.validateChapter(session, migrationId, chapterNumber);
+  }
+
+  public resolveMigrationIssue(
+    session: VerifiedAuthSession,
+    migrationId: string,
+    issueId: string,
+    resolutionNote?: string
+  ) {
+    return textbookMigrationEngine.resolveIssue(session, migrationId, issueId, resolutionNote);
+  }
+
+  public publishMigrationChapter(
+    session: VerifiedAuthSession,
+    migrationId: string,
+    chapterNumber: number
+  ) {
+    return textbookMigrationEngine.publishChapter(
+      session,
+      migrationId,
+      chapterNumber,
+      (entry, chapter) => this.syncChapterQuestionsToBank(entry, chapter, session.email)
+    );
+  }
+
+  public publishAllValidatedMigrationChapters(session: VerifiedAuthSession, migrationId: string) {
+    return textbookMigrationEngine.publishAllValidatedChapters(
+      session,
+      migrationId,
+      (entry, chapter) => this.syncChapterQuestionsToBank(entry, chapter, session.email)
+    );
+  }
+
+  public getMigrationReconciliation(session: VerifiedAuthSession, migrationId: string) {
+    return textbookMigrationEngine.getReconciliationSummary(session, migrationId);
   }
 }
 

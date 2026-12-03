@@ -30,6 +30,7 @@ export interface VerifiedAuthSession {
   isOwner: boolean;
   isAdminOrOwner: boolean;
   authProvider: "password" | "firebase";
+  firebaseMfaSecondFactor?: string | null;
   issuedAt: number;
   expiresAt: number;
 }
