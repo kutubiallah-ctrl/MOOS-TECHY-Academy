@@ -212,6 +212,119 @@ service cloud.firestore {
         (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
     }
 
+    // --------------------------------------------------------------------------
+    // WAEC SS3 MASTERY & GOVERNANCE VALIDATION BLUEPRINTS
+    // --------------------------------------------------------------------------
+    function isValidWaecQuestionBankItem(data) {
+      return data.keys().hasAll([
+          'questionId', 'subject', 'topicId', 'classification', 'permissionStatus',
+          'reviewStatus', 'active', 'stem', 'ownerUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'questionId', 'subject', 'topicId', 'classification', 'permissionStatus',
+          'reviewStatus', 'active', 'stem', 'ownerUid', 'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.questionId) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        isValidId(data.topicId) &&
+        data.classification in ['licensed_waec_past', 'independent_waec_style', 'other_verified_resource'] &&
+        data.permissionStatus in ['verified', 'pending_rights', 'restricted'] &&
+        data.reviewStatus in ['draft', 'approved', 'rejected'] &&
+        data.active is bool &&
+        data.stem is string && data.stem.size() > 0 && data.stem.size() <= 5000 &&
+        isValidId(data.ownerUid) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidWaecExamSessionRecord(data) {
+      return data.keys().hasAll([
+          'sessionId', 'accountEmail', 'ownerUid', 'subject', 'status',
+          'startedAt', 'deadlineAt', 'durationSeconds'
+        ]) &&
+        data.keys().hasOnly([
+          'sessionId', 'accountEmail', 'ownerUid', 'subject', 'status',
+          'startedAt', 'deadlineAt', 'durationSeconds', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.sessionId) &&
+        data.accountEmail is string && data.accountEmail.size() > 0 && data.accountEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        data.status in ['in_progress', 'submitted', 'expired_auto_submitted'] &&
+        data.startedAt is string && data.startedAt.size() <= 64 &&
+        data.deadlineAt is string && data.deadlineAt.size() <= 64 &&
+        data.durationSeconds is number && data.durationSeconds > 0 && data.durationSeconds <= 14400 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidWaecExamResultRecord(data) {
+      return data.keys().hasAll([
+          'resultId', 'sessionId', 'accountEmail', 'ownerUid', 'subject',
+          'scorePercentage', 'earnedMarks', 'maxMarks', 'passedBenchmark', 'submittedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'resultId', 'sessionId', 'accountEmail', 'ownerUid', 'subject',
+          'scorePercentage', 'earnedMarks', 'maxMarks', 'passedBenchmark', 'submittedAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.resultId) &&
+        isValidId(data.sessionId) &&
+        data.accountEmail is string && data.accountEmail.size() > 0 && data.accountEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        data.scorePercentage is number && data.scorePercentage >= 0 && data.scorePercentage <= 100 &&
+        data.earnedMarks is number && data.earnedMarks >= 0 &&
+        data.maxMarks is number && data.maxMarks > 0 &&
+        data.passedBenchmark is bool &&
+        data.submittedAt is string && data.submittedAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidWaecLearnerProgressRecord(data) {
+      return data.keys().hasAll([
+          'progressId', 'accountEmail', 'ownerUid', 'masteryThresholdPct',
+          'totalQuestionsAttempted', 'totalQuestionsCorrect', 'overallAccuracyPct', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'progressId', 'accountEmail', 'ownerUid', 'masteryThresholdPct',
+          'totalLearningTimeSeconds', 'totalQuestionsAttempted', 'totalQuestionsCorrect',
+          'overallAccuracyPct', 'remediationsCompletedCount', 'reassessmentsPassedCount',
+          'updatedAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.progressId) &&
+        data.accountEmail is string && data.accountEmail.size() > 0 && data.accountEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.masteryThresholdPct is number && data.masteryThresholdPct >= 50 && data.masteryThresholdPct <= 100 &&
+        (!('totalLearningTimeSeconds' in data) || (data.totalLearningTimeSeconds is number && data.totalLearningTimeSeconds >= 0)) &&
+        data.totalQuestionsAttempted is number && data.totalQuestionsAttempted >= 0 &&
+        data.totalQuestionsCorrect is number && data.totalQuestionsCorrect >= 0 &&
+        data.overallAccuracyPct is number && data.overallAccuracyPct >= 0 && data.overallAccuracyPct <= 100 &&
+        (!('remediationsCompletedCount' in data) || (data.remediationsCompletedCount is number && data.remediationsCompletedCount >= 0)) &&
+        (!('reassessmentsPassedCount' in data) || (data.reassessmentsPassedCount is number && data.reassessmentsPassedCount >= 0)) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
+    function isValidWaecQuestionReportRecord(data) {
+      return data.keys().hasAll([
+          'reportId', 'questionId', 'subject', 'reporterEmail', 'ownerUid',
+          'issueType', 'description', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportId', 'questionId', 'subject', 'reporterEmail', 'ownerUid',
+          'issueType', 'description', 'status', 'createdAt', 'cloudSyncedAt'
+        ]) &&
+        isValidId(data.reportId) &&
+        isValidId(data.questionId) &&
+        data.subject is string && data.subject.size() > 0 && data.subject.size() <= 64 &&
+        data.reporterEmail is string && data.reporterEmail.size() > 0 && data.reporterEmail.size() <= 255 &&
+        isValidId(data.ownerUid) &&
+        data.issueType in ['wrong_answer_key', 'ambiguous_wording', 'typo_or_formatting', 'syllabus_mismatch', 'rights_or_attribution_concern', 'diagram_issue'] &&
+        data.description is string && data.description.size() > 0 && data.description.size() <= 1000 &&
+        data.status in ['open', 'resolved', 'dismissed'] &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('cloudSyncedAt' in data) || (data.cloudSyncedAt is string && data.cloudSyncedAt.size() <= 64));
+    }
+
     // DEFAULT DENY CATCH-ALL
     match /{document=**} {
       allow read, write: if false;
@@ -592,6 +705,130 @@ service cloud.firestore {
       allow update: if isVerifiedEmailUser() &&
         isValidId(reportId) &&
         isValidJambQuestionReportRecord(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        isStaffUser() && (
+          isAcademyOwner() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cloudSyncedAt'])
+        );
+      allow delete: if isAcademyOwner() && isValidId(reportId);
+    }
+
+    // --------------------------------------------------------------------------
+    // WAEC SS3 MASTERY & GOVERNANCE COLLECTIONS (5 HARDENED COLLECTIONS)
+    // --------------------------------------------------------------------------
+    match /waecQuestionBank/{questionId} {
+      allow get: if isValidId(questionId) && (
+        isStaffUser() ||
+        (isVerifiedEmailUser() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if isAcademyOwner() || (
+        isVerifiedEmailUser() && existing().ownerUid == request.auth.uid
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(questionId) &&
+        isValidWaecQuestionBankItem(incoming()) &&
+        isStaffUser() &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(questionId) &&
+        isValidWaecQuestionBankItem(incoming()) &&
+        isStaffUser() &&
+        incoming().ownerUid == existing().ownerUid && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'classification', 'permissionStatus', 'reviewStatus', 'active',
+              'stem', 'updatedAt', 'cloudSyncedAt'
+            ])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(questionId);
+    }
+
+    match /waecExamSessions/{sessionId} {
+      allow get: if isVerifiedEmailUser() && isValidId(sessionId) && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(sessionId) &&
+        isValidWaecExamSessionRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(sessionId) &&
+        isValidWaecExamSessionRecord(incoming()) &&
+        incoming().ownerUid == existing().ownerUid && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            existing().status == 'in_progress' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cloudSyncedAt'])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(sessionId);
+    }
+
+    match /waecExamResults/{resultId} {
+      allow get: if isVerifiedEmailUser() && isValidId(resultId) && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(resultId) &&
+        isValidWaecExamResultRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isAcademyOwner() &&
+        isValidId(resultId) &&
+        isValidWaecExamResultRecord(incoming());
+      allow delete: if isAcademyOwner() && isValidId(resultId);
+    }
+
+    match /waecLearnerProgress/{progressId} {
+      allow get: if isVerifiedEmailUser() && isValidId(progressId) && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(progressId) &&
+        isValidWaecLearnerProgressRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(progressId) &&
+        isValidWaecLearnerProgressRecord(incoming()) &&
+        incoming().ownerUid == existing().ownerUid && (
+          isAcademyOwner() || (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'masteryThresholdPct', 'totalLearningTimeSeconds',
+              'totalQuestionsAttempted', 'totalQuestionsCorrect',
+              'overallAccuracyPct', 'remediationsCompletedCount',
+              'reassessmentsPassedCount', 'updatedAt', 'cloudSyncedAt'
+            ])
+          )
+        );
+      allow delete: if isAcademyOwner() && isValidId(progressId);
+    }
+
+    match /waecQuestionReports/{reportId} {
+      allow get: if isVerifiedEmailUser() && isValidId(reportId) && (
+        existing().ownerUid == request.auth.uid || isStaffUser()
+      );
+      allow list: if isVerifiedEmailUser() && (
+        existing().ownerUid == request.auth.uid || isAcademyOwner()
+      );
+      allow create: if isVerifiedEmailUser() &&
+        isValidId(reportId) &&
+        isValidWaecQuestionReportRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'open';
+      allow update: if isVerifiedEmailUser() &&
+        isValidId(reportId) &&
+        isValidWaecQuestionReportRecord(incoming()) &&
         incoming().ownerUid == existing().ownerUid &&
         isStaffUser() && (
           isAcademyOwner() ||

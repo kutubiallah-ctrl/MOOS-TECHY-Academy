@@ -1,0 +1,465 @@
+export type WaecCoreSubjectId =
+  | "mathematics"
+  | "english_language"
+  | "physics"
+  | "chemistry"
+  | "biology";
+
+export type WaecSubjectId = WaecCoreSubjectId | (string & {});
+
+export type WaecQuestionClassification =
+  | "licensed_waec_past"
+  | "independent_waec_style"
+  | "other_verified_resource";
+
+export const WAEC_CLASSIFICATION_LABELS: Record<WaecQuestionClassification, string> = {
+  licensed_waec_past: "A. Licensed WAEC Past Question",
+  independent_waec_style: "B. Independently Authored WAEC-Style Question",
+  other_verified_resource: "C. Other Verified Educational Resource"
+};
+
+export type WaecPermissionStatus = "verified" | "pending_rights" | "restricted";
+export type WaecReviewStatus = "draft" | "approved" | "rejected";
+export type WaecQuestionFormat = "objective_mcq" | "structured_theory";
+export type WaecDifficulty = "foundational" | "standard" | "challenging";
+export type WaecOptionKey = "A" | "B" | "C" | "D";
+export type WaecFeedbackMode = "immediate" | "end_of_test";
+
+export type WaecMasteryStatus =
+  | "not_started"
+  | "learning"
+  | "needs_remediation"
+  | "reassessment_pending"
+  | "mastered";
+
+export type WaecReportIssueType =
+  | "wrong_answer_key"
+  | "ambiguous_wording"
+  | "typo_or_formatting"
+  | "syllabus_mismatch"
+  | "rights_or_attribution_concern"
+  | "diagram_issue";
+
+export interface WaecWorkedExample {
+  id: string;
+  title: string;
+  problemStatement: string;
+  mathExpression?: string;
+  steps: string[];
+  finalAnswer: string;
+  examinerTip: string;
+}
+
+export interface WaecLessonSection {
+  heading: string;
+  keyRule: string;
+  explanation: string;
+  formulaLatex?: string;
+  commonTrap?: string;
+}
+
+export interface WaecTopicDefinition {
+  topicId: string;
+  subject: WaecSubjectId;
+  unitCode: string;
+  title: string;
+  order: number;
+  subtopics: string[];
+  learningObjectives: string[];
+  overview: string;
+  lessonSections: WaecLessonSection[];
+  workedExamples: WaecWorkedExample[];
+  frequentlyMisunderstoodConcepts: string[];
+  visualDiagramSvg?: string;
+  visualDiagramCaption?: string;
+  linkedCurriculumUnitIds: string[];
+}
+
+export interface WaecPaperPreset {
+  paperId: string;
+  label: string;
+  paperName: string;
+  questionFormat: WaecQuestionFormat | "mixed";
+  defaultDurationMinutes: number;
+  defaultQuestionCount: number;
+  passingBenchmarkPct: number;
+  description: string;
+}
+
+export interface WaecSubjectDefinition {
+  id: WaecSubjectId;
+  name: string;
+  shortLabel: string;
+  waecCode: string;
+  isPriorityCore: boolean;
+  overview: string;
+  paperStructureSummary: string;
+  paperPresets: WaecPaperPreset[];
+  topics: WaecTopicDefinition[];
+}
+
+export interface WaecTheoryRubricCriterion {
+  step: number;
+  criterion: string;
+  marks: number;
+  expectedKeywords: string[];
+}
+
+export interface WaecQuestionVersionSnapshot {
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  changeNote: string;
+  stem: string;
+  classification: WaecQuestionClassification;
+  permissionStatus: WaecPermissionStatus;
+}
+
+export interface WaecQuestionRecord {
+  questionId: string;
+  subject: WaecSubjectId;
+  topicId: string;
+  topic: string;
+  subtopic: string;
+  questionFormat: WaecQuestionFormat;
+  classification: WaecQuestionClassification;
+  source: string;
+  examYear: number | null;
+  paper: string | null;
+  permissionStatus: WaecPermissionStatus;
+  attribution: string;
+  reviewStatus: WaecReviewStatus;
+  active: boolean;
+  difficulty: WaecDifficulty;
+  stem: string;
+  mathExpression?: string;
+  diagramUrl?: string;
+  diagramSvg?: string;
+  diagramCaption?: string;
+  options?: Record<WaecOptionKey, string>;
+  correctOption?: WaecOptionKey;
+  distractorFeedback?: Record<WaecOptionKey, string>;
+  markingScheme?: WaecTheoryRubricCriterion[];
+  maxMarks?: number;
+  workedSolution: string[];
+  modelAnswerText?: string;
+  underlyingConcept: string;
+  misconceptionTag?: string;
+  linkedUnitId?: string;
+  linkedSkillId?: string;
+  version: number;
+  versionHistory: WaecQuestionVersionSnapshot[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Stripped question payload delivered during an active timed examination.
+ * Excludes answer key, worked solution, rubric points, and distractor rationale.
+ */
+export interface SanitizedWaecQuestion {
+  questionId: string;
+  subject: WaecSubjectId;
+  topicId: string;
+  topic: string;
+  subtopic: string;
+  questionFormat: WaecQuestionFormat;
+  classification: WaecQuestionClassification;
+  source: string;
+  examYear: number | null;
+  paper: string | null;
+  attribution: string;
+  difficulty: WaecDifficulty;
+  stem: string;
+  mathExpression?: string;
+  diagramUrl?: string;
+  diagramSvg?: string;
+  diagramCaption?: string;
+  options?: Record<WaecOptionKey, string>;
+  maxMarks?: number;
+  version: number;
+}
+
+export interface WaecPracticeFilter {
+  subject?: WaecSubjectId | "all";
+  topicId?: string | "all";
+  classification?: WaecQuestionClassification | "all";
+  examYear?: number | "all";
+  questionFormat?: WaecQuestionFormat | "all";
+  difficulty?: WaecDifficulty | "all";
+  misconceptionTag?: string | "all";
+  bookmarkedOnly?: boolean;
+  previouslyIncorrectOnly?: boolean;
+  randomize?: boolean;
+  limit?: number;
+}
+
+export interface WaecExamSession {
+  sessionId: string;
+  accountEmail: string;
+  subject: WaecSubjectId;
+  subjectName: string;
+  paperId: string;
+  paperLabel: string;
+  topicIds: string[];
+  questions: SanitizedWaecQuestion[];
+  answers: Record<string, string>;
+  flaggedQuestionIds: string[];
+  startedAt: string;
+  deadlineAt: string;
+  durationSeconds: number;
+  status: "in_progress" | "submitted" | "expired_auto_submitted";
+  submittedAt?: string;
+  submissionIdempotencyKey?: string;
+  resultId?: string;
+}
+
+export interface WaecReviewedQuestionItem {
+  questionId: string;
+  subject: WaecSubjectId;
+  topicId: string;
+  topic: string;
+  subtopic: string;
+  questionFormat: WaecQuestionFormat;
+  classification: WaecQuestionClassification;
+  source: string;
+  examYear: number | null;
+  paper: string | null;
+  attribution: string;
+  stem: string;
+  mathExpression?: string;
+  diagramUrl?: string;
+  diagramSvg?: string;
+  diagramCaption?: string;
+  options?: Record<WaecOptionKey, string>;
+  userAnswer: string | null;
+  correctOption?: WaecOptionKey;
+  isCorrect: boolean;
+  earnedMarks: number;
+  maxMarks: number;
+  workedSolution: string[];
+  modelAnswerText?: string;
+  markingScheme?: WaecTheoryRubricCriterion[];
+  matchedRubricCriteria?: Array<{ step: number; criterion: string; awarded: number; max: number }>;
+  distractorFeedback?: Record<WaecOptionKey, string>;
+  underlyingConcept: string;
+  misconceptionTag?: string;
+}
+
+export interface WaecTopicScoreBreakdown {
+  topicId: string;
+  topic: string;
+  totalQuestions: number;
+  correctCount: number;
+  earnedMarks: number;
+  maxMarks: number;
+  accuracyPct: number;
+}
+
+export interface WaecExamResult {
+  resultId: string;
+  sessionId: string;
+  accountEmail: string;
+  subject: WaecSubjectId;
+  subjectName: string;
+  paperLabel: string;
+  scorePercentage: number;
+  earnedMarks: number;
+  maxMarks: number;
+  correctCount: number;
+  totalQuestions: number;
+  passedBenchmark: boolean;
+  masteryThresholdPct: number;
+  timeSpentSeconds: number;
+  topicBreakdown: WaecTopicScoreBreakdown[];
+  weakTopicIds: string[];
+  incorrectQuestionIds: string[];
+  remediationTriggered: boolean;
+  submittedAt: string;
+  submissionIdempotencyKey: string;
+  reviewItems: WaecReviewedQuestionItem[];
+}
+
+export interface WaecPracticeCompletionPayload {
+  subject: WaecSubjectId;
+  topicId?: string;
+  feedbackMode: WaecFeedbackMode;
+  timeSpentSeconds: number;
+  responses: Array<{
+    questionId: string;
+    answer: string;
+    isSelfVerifiedTheory?: boolean;
+  }>;
+  isReassessment?: boolean;
+}
+
+export interface WaecPracticeResult {
+  attemptId: string;
+  subject: WaecSubjectId;
+  topicId?: string;
+  scorePercentage: number;
+  earnedMarks: number;
+  maxMarks: number;
+  correctCount: number;
+  totalQuestions: number;
+  masteryThresholdPct: number;
+  passedThreshold: boolean;
+  remediationRecommended: boolean;
+  incorrectQuestionIds: string[];
+  weakTopics: Array<{ topicId: string; topic: string; accuracyPct: number }>;
+  reviewItems: WaecReviewedQuestionItem[];
+  updatedProgress: WaecLearnerProgress;
+}
+
+export interface WaecRemediationExercise {
+  exerciseId: string;
+  topicId: string;
+  topic: string;
+  stem: string;
+  options: Record<WaecOptionKey, string>;
+  correctOption: WaecOptionKey;
+  explanation: string;
+  isAiGenerated: true;
+  provenanceLabel: "AI-Generated Remediation Practice (Unverified Simulation)";
+  examYear: null;
+}
+
+export interface WaecRemediationItem {
+  questionId: string;
+  topicId: string;
+  topic: string;
+  underlyingConcept: string;
+  misconceptionTag: string;
+  chosenAnswer: string | null;
+  whyChosenOptionWasWrong: string;
+  correctReasoningSteps: string[];
+  simplerExplanatoryLesson: string;
+}
+
+export interface WaecRemediationPackage {
+  remediationId: string;
+  subject: WaecSubjectId;
+  generatedAt: string;
+  generationMode: "gemini-live" | "pedagogical-fallback";
+  provenanceDisclosure: string;
+  summaryDiagnosis: string;
+  items: WaecRemediationItem[];
+  recommendedUnitIds: string[];
+  recommendedFlashcardIds: string[];
+  remediationExercises: WaecRemediationExercise[];
+}
+
+export type WaecFlashcardCategory = "formula" | "definition" | "principle" | "misconception";
+
+export interface WaecFlashcardItem {
+  cardId: string;
+  subject: WaecSubjectId;
+  topicId: string;
+  topic: string;
+  category: WaecFlashcardCategory;
+  front: string;
+  back: string;
+  formulaLatex?: string;
+  examinerNote?: string;
+}
+
+export interface WaecFlashcardSchedule {
+  cardId: string;
+  intervalDays: number;
+  easeFactor: number;
+  repetitions: number;
+  lastReviewedAt: string;
+  nextReviewAt: string;
+  lastConfidence: "again" | "hard" | "good" | "easy";
+}
+
+export interface WaecTopicMasteryRecord {
+  topicId: string;
+  subject: WaecSubjectId;
+  topicTitle: string;
+  lessonViewed: boolean;
+  lessonCompleted: boolean;
+  attemptsCount: number;
+  questionsAnswered: number;
+  questionsCorrect: number;
+  latestAccuracyPct: number;
+  bestAccuracyPct: number;
+  repeatedMistakesCount: number;
+  remediationRequired: boolean;
+  remediationCompleted: boolean;
+  reassessmentRequired: boolean;
+  reassessmentPassed: boolean;
+  reassessmentAttempts: number;
+  masteryStatus: WaecMasteryStatus;
+  learningTimeSeconds: number;
+  lastAssessedAt: string | null;
+  masteredAt: string | null;
+}
+
+export interface WaecSubjectProgressSummary {
+  subject: WaecSubjectId;
+  subjectName: string;
+  totalTopics: number;
+  lessonsCompletedCount: number;
+  masteredTopicsCount: number;
+  completionPct: number;
+  averageAccuracyPct: number;
+  learningTimeSeconds: number;
+  remediationsCompletedCount: number;
+}
+
+export interface WaecLearnerProgress {
+  accountEmail: string;
+  masteryThresholdPct: number;
+  totalLearningTimeSeconds: number;
+  totalQuestionsAttempted: number;
+  totalQuestionsCorrect: number;
+  overallAccuracyPct: number;
+  improvementTrendPct: number;
+  remediationsCompletedCount: number;
+  reassessmentsPassedCount: number;
+  bookmarkedQuestionIds: string[];
+  incorrectQuestionIds: string[];
+  repeatedMistakeCounts: Record<string, number>;
+  misconceptionCounts: Record<string, number>;
+  topicMastery: Record<string, WaecTopicMasteryRecord>;
+  subjectSummaries: Record<string, WaecSubjectProgressSummary>;
+  flashcardSchedules: Record<string, WaecFlashcardSchedule>;
+  examHistory: Array<{
+    resultId: string;
+    subject: WaecSubjectId;
+    subjectName: string;
+    paperLabel: string;
+    scorePercentage: number;
+    passedBenchmark: boolean;
+    submittedAt: string;
+    timeSpentSeconds: number;
+  }>;
+  practiceHistory: Array<{
+    attemptId: string;
+    subject: WaecSubjectId;
+    topicId?: string;
+    scorePercentage: number;
+    totalQuestions: number;
+    isReassessment: boolean;
+    completedAt: string;
+  }>;
+  recommendedRevisionTopicIds: string[];
+  updatedAt: string;
+}
+
+export interface WaecQuestionReport {
+  reportId: string;
+  questionId: string;
+  subject: WaecSubjectId;
+  topicId: string;
+  reporterEmail: string;
+  issueType: WaecReportIssueType;
+  description: string;
+  status: "open" | "resolved" | "dismissed";
+  resolutionNote?: string;
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}

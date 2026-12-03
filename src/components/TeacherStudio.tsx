@@ -81,6 +81,7 @@ import { VideoCoverageMatrixModal } from "./video/VideoCoverageMatrixModal";
 import { VideoCreatorStudioModal } from "./video/VideoCreatorStudioModal";
 import { TeacherProductivityWorkbench } from "./teacher/TeacherProductivityWorkbench";
 import { JambTeacherStudioTab } from "./jamb/JambTeacherStudioTab";
+import { WaecTeacherStudioTab } from "./waec/WaecTeacherStudioTab";
 
 interface TeacherStudioProps {
   onNavigateToTextbookStudio: () => void;
@@ -92,7 +93,7 @@ export const TeacherStudio: React.FC<TeacherStudioProps> = ({
   onNavigateToQRHub
 }) => {
   const { profile } = useLearner();
-  const [activeTab, setActiveTab] = useState<"cockpit" | "workbench" | "copilot" | "jamb_bank" | "classrooms" | "assignments" | "interventions" | "lessons" | "analytics" | "governance">("workbench");
+  const [activeTab, setActiveTab] = useState<"cockpit" | "workbench" | "copilot" | "jamb_bank" | "waec_bank" | "classrooms" | "assignments" | "interventions" | "lessons" | "analytics" | "governance">("workbench");
 
   // State
   const [classrooms, setClassrooms] = useState<TeacherClassroom[]>(teacherStudioService.getClassrooms());
@@ -667,6 +668,20 @@ export const TeacherStudio: React.FC<TeacherStudioProps> = ({
           </button>
 
           <button
+            id="tab-btn-waec-bank"
+            type="button"
+            onClick={() => setActiveTab("waec_bank")}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition whitespace-nowrap cursor-pointer ${
+              activeTab === "waec_bank"
+                ? "bg-sky-600 text-white shadow-md shadow-sky-600/25"
+                : "text-sky-300 hover:text-sky-200 hover:bg-slate-800/60"
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>WAEC Bank & Rights QA</span>
+          </button>
+
+          <button
             type="button"
             onClick={() => setActiveTab("classrooms")}
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition whitespace-nowrap cursor-pointer ${
@@ -779,6 +794,9 @@ export const TeacherStudio: React.FC<TeacherStudioProps> = ({
 
       {/* TAB: JAMB UTME QUESTION BANK & QA WORKFLOW */}
       {activeTab === "jamb_bank" && <JambTeacherStudioTab />}
+
+      {/* TAB: WAEC SS3 QUESTION BANK & RIGHTS GOVERNANCE */}
+      {activeTab === "waec_bank" && <WaecTeacherStudioTab />}
 
       {/* TAB 0: DECISION COCKPIT (Next Best Actions, Prerequisite Bottlenecks, Misconception Clusters) */}
       {activeTab === "cockpit" && (

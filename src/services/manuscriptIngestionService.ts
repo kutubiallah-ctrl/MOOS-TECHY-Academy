@@ -202,12 +202,19 @@ export class ManuscriptIngestionService {
         if (fileInput.arrayBuffer) {
           arrayBuffer = await fileInput.arrayBuffer();
         } else if (fileInput.buffer) {
-          arrayBuffer = fileInput.buffer instanceof ArrayBuffer 
-            ? fileInput.buffer 
-            : fileInput.buffer.buffer.slice(
-                fileInput.buffer.byteOffset, 
-                fileInput.buffer.byteOffset + fileInput.buffer.byteLength
-              );
+          if (fileInput.buffer instanceof ArrayBuffer) {
+            arrayBuffer = fileInput.buffer;
+          } else {
+            const copy = new Uint8Array(fileInput.buffer.byteLength);
+            copy.set(
+              new Uint8Array(
+                fileInput.buffer.buffer,
+                fileInput.buffer.byteOffset,
+                fileInput.buffer.byteLength
+              )
+            );
+            arrayBuffer = copy.buffer;
+          }
         } else {
           throw new Error("No buffer or arrayBuffer provided for DOCX extraction.");
         }

@@ -19,6 +19,7 @@ import { ExamSimulation, PracticeQuestion } from "../types/curriculum";
 import { useLearner } from "../context/LearnerContext";
 import { evaluateMathematicalAnswer } from "../utils/mathEvaluator";
 import { JambCbtHub } from "./jamb/JambCbtHub";
+import { WaecSs3MasteryHub } from "./waec/WaecSs3MasteryHub";
 
 interface ExamHallProps {
   onBackToDashboard: () => void;
@@ -26,7 +27,7 @@ interface ExamHallProps {
 
 export const ExamHall: React.FC<ExamHallProps> = ({ onBackToDashboard }) => {
   const { recordExamResult } = useLearner();
-  const [hallMode, setHallMode] = useState<"jamb_cbt" | "standardized_sims">("jamb_cbt");
+  const [hallMode, setHallMode] = useState<"jamb_cbt" | "waec_ss3" | "standardized_sims">("jamb_cbt");
   const [selectedExam, setSelectedExam] = useState<ExamSimulation | null>(null);
   const [isExamActive, setIsExamActive] = useState(false);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -139,6 +140,19 @@ export const ExamHall: React.FC<ExamHallProps> = ({ onBackToDashboard }) => {
               <span>JAMB UTME CBT Hub</span>
             </button>
             <button
+              id="exam-hall-tab-waec-ss3"
+              type="button"
+              onClick={() => setHallMode("waec_ss3")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                hallMode === "waec_ss3"
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>WAEC SS3 Mastery &amp; CBT</span>
+            </button>
+            <button
               id="exam-hall-tab-standardized"
               type="button"
               onClick={() => setHallMode("standardized_sims")}
@@ -149,16 +163,18 @@ export const ExamHall: React.FC<ExamHallProps> = ({ onBackToDashboard }) => {
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              <span>WAEC · IGCSE · NCEE Simulations</span>
+              <span>IGCSE · NCEE Simulations</span>
             </button>
           </div>
           <span className="text-[11px] font-medium text-slate-500 px-2">
-            Switch between the dedicated 180-question UTME Engine and general CBT mock exams
+            Switch between JAMB UTME CBT, WAEC SS3 Mastery Units, and international simulations
           </span>
         </div>
 
         {hallMode === "jamb_cbt" ? (
           <JambCbtHub />
+        ) : hallMode === "waec_ss3" ? (
+          <WaecSs3MasteryHub initialSection="exam" />
         ) : (
       <div id="exam-hall-selection" className="space-y-6 max-w-5xl mx-auto">
         <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-7 shadow-xl border border-slate-800">

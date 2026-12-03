@@ -80,6 +80,7 @@ import {
 import { readinessService } from "../services/readinessService";
 import { ReadinessPathway } from "../types/readiness";
 import { ReadinessPathwayModal } from "./readiness/ReadinessPathwayModal";
+import { WaecSs3MasteryHub } from "./waec/WaecSs3MasteryHub";
 
 interface CurriculumNavigatorProps {
   onSelectSkill: (skill: Skill, unit: Unit) => void;
@@ -129,7 +130,7 @@ export const CurriculumNavigator: React.FC<CurriculumNavigatorProps> = ({
   const [selectedUnitForNote, setSelectedUnitForNote] = useState<Unit | null>(null);
 
   // Course Discovery & Readiness State
-  const [navigatorMode, setNavigatorMode] = useState<"catalog" | "expanded-subjects" | "units">("catalog");
+  const [navigatorMode, setNavigatorMode] = useState<"catalog" | "expanded-subjects" | "waec-ss3" | "units">("catalog");
   const [selectedCategoryCode, setSelectedCategoryCode] = useState<string>("all");
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [readinessModalPathway, setReadinessModalPathway] = useState<ReadinessPathway | null>(null);
@@ -1100,6 +1101,23 @@ export const CurriculumNavigator: React.FC<CurriculumNavigatorProps> = ({
 
               <button
                 type="button"
+                id="tab-mode-waec-ss3"
+                onClick={() => {
+                  setNavigatorMode("waec-ss3");
+                  setSelectedCourseId(null);
+                }}
+                className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+                  navigatorMode === "waec-ss3"
+                    ? "bg-slate-900 text-white shadow-xs ring-1 ring-slate-700"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                <GraduationCap className="h-4 w-4 text-emerald-500" />
+                <span>WAEC SS3 Mastery Units</span>
+              </button>
+
+              <button
+                type="button"
                 id="tab-mode-units"
                 onClick={() => setNavigatorMode("units")}
                 className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
@@ -2031,6 +2049,8 @@ export const CurriculumNavigator: React.FC<CurriculumNavigatorProps> = ({
                 </div>
               )}
             </div>
+          ) : navigatorMode === "waec-ss3" ? (
+            <WaecSs3MasteryHub initialSection="learn" />
           ) : (
             /* UNITS & COMPETENCY EXPLORER VIEW (Deep Unit Breakdown) */
             <div className="space-y-6">

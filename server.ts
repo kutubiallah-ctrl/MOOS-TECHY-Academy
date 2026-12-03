@@ -2,13 +2,15 @@ import express, { Request, Response } from "express";
 import http from "http";
 import path from "path";
 import dotenv from "dotenv";
-import { GoogleGenAI, GenerateVideosOperation, Modality } from "@google/genai";
+import { GoogleGenAI, GenerateVideosOperation, Modality, Type } from "@google/genai";
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer as createViteServer } from "vite";
 import { openAiArchitectAdapter } from "./src/services/openAiArchitectAdapter";
 import { serverAuthGovernance, AuthenticatedRequest } from "./server/authGovernance";
 import { serverJambEngine } from "./server/jambEngine";
+import { serverWaecEngine } from "./server/waecEngine";
 import type { JambSubjectId } from "./src/types/jambCbt";
+import type { WaecSubjectId } from "./src/types/waecSs3";
 
 dotenv.config();
 
@@ -1206,6 +1208,340 @@ app.patch("/api/jamb/bank/:questionId/review", serverAuthGovernance.authenticate
   return res.status(result.statusCode).json(result);
 });
 
+// =========================================================================
+// MOOS ACADEMY WAEC SS3 MASTERY UNITS, CBT & AI REMEDIATION ENGINE
+// =========================================================================
+
+app.get("/api/waec/syllabus", serverAuthGovernance.authenticateRequest, (_req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getSyllabusOverview();
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/practice/questions", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const q = req.query;
+  const result = serverWaecEngine.getPracticeQuestions(req.authSession!, {
+    subject: typeof q.subject === "string" ? (q.subject as WaecSubjectId | "all") : "all",
+    topicId: typeof q.topicId === "string" ? q.topicId : "all",
+    classification: typeof q.classification === "string" ? (q.classification as any) : "all",
+    examYear:
+      typeof q.examYear === "string" && q.examYear !== "all" && !Number.isNaN(Number(q.examYear))
+        ? Number(q.examYear)
+        : "all",
+    questionFormat: typeof q.questionFormat === "string" ? (q.questionFormat as any) : "all",
+    difficulty: typeof q.difficulty === "string" ? (q.difficulty as any) : "all",
+    misconceptionTag: typeof q.misconceptionTag === "string" ? q.misconceptionTag : "all",
+    bookmarkedOnly: q.bookmarkedOnly === "true",
+    previouslyIncorrectOnly: q.previouslyIncorrectOnly === "true",
+    randomize: q.randomize === "true",
+    limit: typeof q.limit === "string" && !Number.isNaN(Number(q.limit)) ? Number(q.limit) : undefined
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/practice/complete", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.completePractice(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/lessons/complete", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.recordLessonProgress(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+// Timed WAEC Examination Sessions
+app.post("/api/waec/exam/start", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.startExamSession(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/exam/active", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getActiveExamSessionForLearner(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/exam/session/:sessionId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getExamSessionStatus(req.authSession!, req.params.sessionId);
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/waec/exam/session/:sessionId/autosave", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.autosaveExamSession(req.authSession!, req.params.sessionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/exam/session/:sessionId/submit", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.submitExamSession(req.authSession!, req.params.sessionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/exam/result/:resultId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getExamResult(req.authSession!, req.params.resultId);
+  return res.status(result.statusCode).json(result);
+});
+
+// AI-Powered WAEC Remediation (Gemini live with deterministic pedagogical fallback)
+app.post("/api/waec/remediate", serverAuthGovernance.authenticateRequest, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const blueprint = serverWaecEngine.buildRemediationBlueprint(req.authSession!, req.body || {});
+    if (blueprint.statusCode !== 200 || !blueprint.fallbackPackage) {
+      return res.status(blueprint.statusCode).json({ error: blueprint.error || "Unable to prepare remediation." });
+    }
+
+    const fallback = blueprint.fallbackPackage;
+
+    if (!ai) {
+      return res.status(200).json({ remediation: fallback });
+    }
+
+    try {
+      const promptItems = blueprint.resolvedQuestions.map(({ record, chosenAnswer }) => ({
+        questionId: record.questionId,
+        topicId: record.topicId,
+        topic: record.topic,
+        stem: record.stem,
+        chosenAnswer: chosenAnswer || "none",
+        correctOption: record.correctOption || "rubric",
+        underlyingConcept: record.underlyingConcept,
+        misconceptionTag: record.misconceptionTag || "conceptual_gap",
+        workedSolution: record.workedSolution
+      }));
+
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: `You are a master Nigerian WAEC/WASSCE SS3 educator. Diagnose the learner's missed items below and produce targeted, encouraging concept-repair explanations plus 2 original practice check items (never claim they are real historical WAEC past questions).
+
+Subject: ${blueprint.subject}
+Missed items JSON:
+${JSON.stringify(promptItems, null, 2)}`,
+        config: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summaryDiagnosis: { type: Type.STRING },
+              items: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    questionId: { type: Type.STRING },
+                    whyChosenOptionWasWrong: { type: Type.STRING },
+                    correctReasoningSteps: {
+                      type: Type.ARRAY,
+                      items: { type: Type.STRING }
+                    },
+                    simplerExplanatoryLesson: { type: Type.STRING }
+                  },
+                  required: [
+                    "questionId",
+                    "whyChosenOptionWasWrong",
+                    "correctReasoningSteps",
+                    "simplerExplanatoryLesson"
+                  ]
+                }
+              },
+              remediationExercises: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    topicId: { type: Type.STRING },
+                    topic: { type: Type.STRING },
+                    stem: { type: Type.STRING },
+                    optionA: { type: Type.STRING },
+                    optionB: { type: Type.STRING },
+                    optionC: { type: Type.STRING },
+                    optionD: { type: Type.STRING },
+                    correctOption: { type: Type.STRING },
+                    explanation: { type: Type.STRING }
+                  },
+                  required: [
+                    "topicId",
+                    "topic",
+                    "stem",
+                    "optionA",
+                    "optionB",
+                    "optionC",
+                    "optionD",
+                    "correctOption",
+                    "explanation"
+                  ]
+                }
+              }
+            },
+            required: ["summaryDiagnosis", "items", "remediationExercises"]
+          }
+        }
+      });
+
+      const parsed = response.text ? JSON.parse(response.text) : null;
+      if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+        const mergedItems = fallback.items.map((base) => {
+          const aiItem = parsed.items.find((x: any) => x.questionId === base.questionId);
+          if (!aiItem) return base;
+          return {
+            ...base,
+            whyChosenOptionWasWrong: aiItem.whyChosenOptionWasWrong || base.whyChosenOptionWasWrong,
+            correctReasoningSteps:
+              Array.isArray(aiItem.correctReasoningSteps) && aiItem.correctReasoningSteps.length > 0
+                ? aiItem.correctReasoningSteps
+                : base.correctReasoningSteps,
+            simplerExplanatoryLesson: aiItem.simplerExplanatoryLesson || base.simplerExplanatoryLesson
+          };
+        });
+
+        const mergedExercises =
+          Array.isArray(parsed.remediationExercises) && parsed.remediationExercises.length > 0
+            ? parsed.remediationExercises.slice(0, 3).map((ex: any, idx: number) => {
+                const corr = ["A", "B", "C", "D"].includes(String(ex.correctOption).toUpperCase())
+                  ? (String(ex.correctOption).toUpperCase() as "A" | "B" | "C" | "D")
+                  : "A";
+                return {
+                  exerciseId: `ai-rem-live-${idx + 1}`,
+                  topicId: ex.topicId || fallback.items[0].topicId,
+                  topic: ex.topic || fallback.items[0].topic,
+                  stem: ex.stem,
+                  options: {
+                    A: ex.optionA,
+                    B: ex.optionB,
+                    C: ex.optionC,
+                    D: ex.optionD
+                  },
+                  correctOption: corr,
+                  explanation: ex.explanation,
+                  isAiGenerated: true as const,
+                  provenanceLabel: "AI-Generated Remediation Practice (Unverified Simulation)" as const,
+                  examYear: null
+                };
+              })
+            : fallback.remediationExercises;
+
+        return res.status(200).json({
+          remediation: {
+            ...fallback,
+            generationMode: "gemini-live",
+            summaryDiagnosis: parsed.summaryDiagnosis || fallback.summaryDiagnosis,
+            items: mergedItems,
+            remediationExercises: mergedExercises
+          }
+        });
+      }
+    } catch (geminiErr) {
+      console.warn("[WaecRemediation] Falling back to deterministic remediation:", geminiErr);
+    }
+
+    return res.status(200).json({ remediation: fallback });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || "Remediation failed." });
+  }
+});
+
+app.post("/api/waec/remediation/complete", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.completeRemediation(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/reassessment", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.completePractice(req.authSession!, {
+    ...(req.body || {}),
+    isReassessment: true
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+// Learner Progress, Settings & Cross-Account Isolation
+app.get("/api/waec/progress", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getProgress(req.authSession!);
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/progress/:accountEmail", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.getProgress(req.authSession!, decodeURIComponent(req.params.accountEmail));
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/waec/settings/threshold", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.updateMasteryThreshold(
+    req.authSession!,
+    Number(req.body?.masteryThresholdPct)
+  );
+  return res.status(result.statusCode).json(result);
+});
+
+// Bookmarks & Spaced Flashcards
+app.post("/api/waec/bookmarks/toggle", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.toggleBookmark(req.authSession!, req.body?.questionId);
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/flashcards", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const subject = typeof req.query.subject === "string" ? (req.query.subject as WaecSubjectId | "all") : "all";
+  const result = serverWaecEngine.getFlashcardsWithSchedule(req.authSession!, subject);
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/flashcards/review", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.reviewFlashcard(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+// Question Reports & Teacher Studio Rights-Verified Authoring
+app.post("/api/waec/reports", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.submitQuestionReport(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/reports", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const status = typeof req.query.status === "string" ? req.query.status : undefined;
+  const result = serverWaecEngine.listQuestionReports(req.authSession!, status);
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/waec/reports/:reportId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.resolveQuestionReport(req.authSession!, req.params.reportId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/waec/bank", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const q = req.query;
+  const result = serverWaecEngine.listBankForStaff(req.authSession!, {
+    subject: typeof q.subject === "string" ? q.subject : "all",
+    reviewStatus: typeof q.reviewStatus === "string" ? q.reviewStatus : "all",
+    classification: typeof q.classification === "string" ? q.classification : "all",
+    permissionStatus: typeof q.permissionStatus === "string" ? q.permissionStatus : "all",
+    search: typeof q.search === "string" ? q.search : undefined
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/waec/bank/duplicate-check", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  if (
+    req.authSession?.role !== "teacher" &&
+    req.authSession?.role !== "admin" &&
+    req.authSession?.role !== "owner"
+  ) {
+    return res.status(403).json({ error: "Forbidden: Staff privileges required." });
+  }
+  const { subject, stem, excludeQuestionId } = req.body || {};
+  const matches = serverWaecEngine.checkStemDuplicates(subject || "", stem || "", excludeQuestionId);
+  return res.json({ matches });
+});
+
+app.post("/api/waec/bank", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.createBankQuestion(req.authSession!, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.put("/api/waec/bank/:questionId", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.updateBankQuestion(req.authSession!, req.params.questionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
+app.patch("/api/waec/bank/:questionId/review", serverAuthGovernance.authenticateRequest, (req: AuthenticatedRequest, res: Response) => {
+  const result = serverWaecEngine.reviewBankQuestion(req.authSession!, req.params.questionId, req.body || {});
+  return res.status(result.statusCode).json(result);
+});
+
 // Consistent JSON 404 for unknown /api/* endpoints across both dev and production modes
 app.all("/api/*", (_req: Request, res: Response) => {
   return res.status(404).json({ error: "API endpoint not found." });
@@ -1216,7 +1552,21 @@ async function startServer() {
   const server = http.createServer(app);
 
   // WebSocket Server for Live Voice Conversation (gemini-3.8-live)
-  const wss = new WebSocketServer({ server, path: "/live" });
+  // Uses noServer: true so non-/live WebSocket upgrades (e.g. Vite HMR) are not prematurely destroyed.
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on("upgrade", (req, socket, head) => {
+    try {
+      const reqUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+      if (reqUrl.pathname === "/live") {
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          wss.emit("connection", ws, req);
+        });
+      }
+    } catch {
+      socket.destroy();
+    }
+  });
 
   wss.on("connection", async (clientWs: WebSocket, req) => {
     const parsedUrl = new URL(req.url || "/live", `http://${req.headers.host || "localhost"}`);
@@ -1333,8 +1683,26 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== "production") {
+    const hmrDisabled = process.env.DISABLE_HMR === "true";
+    if (hmrDisabled) {
+      app.get("/@vite/client", (_req: Request, res: Response) => {
+        res.type("application/javascript").send(
+          `const sheetsMap = new Map();\n` +
+            `export class ErrorOverlay {}\n` +
+            `export function createHotContext(){return{data:{},accept(){},acceptExports(){},dispose(){},prune(){},invalidate(){},decline(){},on(){},off(){},send(){}};}\n` +
+            `export function updateStyle(id, content){if(typeof document==="undefined")return;let s=sheetsMap.get(id);if(!s){s=document.createElement("style");s.type="text/css";s.setAttribute("data-vite-dev-id",id);s.textContent=content;document.head.appendChild(s);sheetsMap.set(id,s);}else{s.textContent=content;}}\n` +
+            `export function removeStyle(id){if(typeof document==="undefined")return;const s=sheetsMap.get(id);if(s){document.head.removeChild(s);sheetsMap.delete(id);}}\n` +
+            `export function injectQuery(u){return u;}\n`
+        );
+      });
+    }
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: hmrDisabled ? false : { server, path: "/__vite_hmr" },
+        ...(hmrDisabled ? { ws: false as const } : {}),
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);

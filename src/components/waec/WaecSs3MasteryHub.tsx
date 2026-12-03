@@ -1,0 +1,603 @@
+import React, { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  Layers,
+  Loader2,
+  Play,
+  SlidersHorizontal,
+  Sparkles,
+  TrendingUp
+} from "lucide-react";
+import type {
+  WaecLearnerProgress,
+  WaecMasteryStatus,
+  WaecRemediationPackage,
+  WaecSubjectDefinition,
+  WaecSubjectId,
+  WaecTopicDefinition
+} from "../../types/waecSs3";
+import { waecService } from "../../services/waecService";
+import { MathExpressionText } from "../jamb/MathExpressionText";
+import { WaecRichText } from "./WaecRichText";
+import { WaecSvgDiagram } from "./WaecSvgDiagram";
+import { WaecPracticeWorkspace } from "./WaecPracticeWorkspace";
+import { WaecTimedExamWorkspace } from "./WaecTimedExamWorkspace";
+import { WaecRemediationWorkspace } from "./WaecRemediationWorkspace";
+import { WaecRevisionCentre } from "./WaecRevisionCentre";
+
+export type WaecHubSection = "learn" | "practice" | "exam" | "remediate" | "revision";
+
+interface WaecSs3MasteryHubProps {
+  initialSection?: WaecHubSection;
+  initialSubject?: WaecSubjectId;
+}
+
+function formatMasteryLabel(status: WaecMasteryStatus): { label: string; colorClass: string } {
+  switch (status) {
+    case "mastered":
+      return { label: "Mastered (Verified)", colorClass: "text-emerald-700" };
+    case "reassessment_pending":
+      return { label: "Reassessment Pending", colorClass: "text-indigo-700" };
+    case "needs_remediation":
+      return { label: "Remediation Required", colorClass: "text-amber-700" };
+    case "learning":
+      return { label: "In Progress (Lesson Studied)", colorClass: "text-sky-700" };
+    default:
+      return { label: "Not Started", colorClass: "text-slate-500" };
+  }
+}
+
+export const WaecSs3MasteryHub: React.FC<WaecSs3MasteryHubProps> = ({
+  initialSection = "learn",
+  initialSubject = "mathematics"
+}) => {
+  const [section, setSection] = useState<WaecHubSection>(initialSection);
+  const [subjects, setSubjects] = useState<WaecSubjectDefinition[]>([]);
+  const [countsBySubject, setCountsBySubject] = useState<Record<string, number>>({});
+  const [selectedSubject, setSelectedSubject] = useState<WaecSubjectId>(initialSubject);
+  const [selectedTopicId, setSelectedTopicId] = useState<string>("");
+  const [progress, setProgress] = useState<WaecLearnerProgress | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Lesson tracking
+  const [lessonStartedAtMs, setLessonStartedAtMs] = useState<number>(Date.now());
+  const [savingLesson, setSavingLesson] = useState(false);
+
+  // Practice filters forwarded from Revision Centre or Remediation
+  const [isReassessmentMode, setIsReassessmentMode] = useState(false);
+  const [practiceBookmarkedOnly, setPracticeBookmarkedOnly] = useState(false);
+  const [practiceIncorrectOnly, setPracticeIncorrectOnly] = useState(false);
+
+  // Remediation state
+  const [remediationPackage, setRemediationPackage] = useState<WaecRemediationPackage | null>(null);
+  const [remediationLoading, setRemediationLoading] = useState(false);
+
+  // Threshold setting
+  const [thresholdInput, setThresholdInput] = useState<number>(80);
+
+  const loadHub = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [syl, prog] = await Promise.all([
+        waecService.getSyllabusOverview(),
+        waecService.getProgress()
+      ]);
+      setSubjects(syl.subjects);
+      setCountsBySubject(syl.questionCountsBySubject);
+      setProgress(prog);
+      setThresholdInput(prog.masteryThresholdPct || 80);
+
+      const subjDef = syl.subjects.find((s) => s.id === selectedSubject) || syl.subjects[0];
+      if (subjDef && (!selectedTopicId || !subjDef.topics.some((t) => t.topicId === selectedTopicId))) {
+        setSelectedTopicId(subjDef.topics[0]?.topicId || "");
+      }
+    } catch (err: any) {
+      setError(err?.message || "Sign in to load your persistent WAEC SS3 Mastery workspace.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadHub();
+  }, []);
+
+  const refreshProgressOnly = async () => {
+    try {
+      const prog = await waecService.getProgress();
+      setProgress(prog);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const activeSubjectDef = subjects.find((s) => s.id === selectedSubject) || subjects[0];
+  const activeTopicDef: WaecTopicDefinition | undefined =
+    activeSubjectDef?.topics.find((t) => t.topicId === selectedTopicId) ||
+    activeSubjectDef?.topics[0];
+
+  const handleSelectSubject = (subjectId: WaecSubjectId) => {
+    setSelectedSubject(subjectId);
+    const subj = subjects.find((s) => s.id === subjectId);
+    setSelectedTopicId(subj?.topics[0]?.topicId || "");
+    setLessonStartedAtMs(Date.now());
+  };
+
+  const handleCompleteLesson = async () => {
+    if (!activeSubjectDef || !activeTopicDef || savingLesson) return;
+    setSavingLesson(true);
+    try {
+      const elapsedSec = Math.max(5, Math.round((Date.now() - lessonStartedAtMs) / 1000));
+      const res = await waecService.recordLessonProgress({
+        subject: activeSubjectDef.id,
+        topicId: activeTopicDef.topicId,
+        learningTimeSeconds: elapsedSec,
+        completed: true
+      });
+      setProgress(res.progress);
+      setLessonStartedAtMs(Date.now());
+    } finally {
+      setSavingLesson(false);
+    }
+  };
+
+  const handleLaunchRemediation = async (
+    missed: Array<{ questionId: string; chosenAnswer?: string | null }>,
+    subjectOverride?: WaecSubjectId,
+    topicIdOverride?: string
+  ) => {
+    const targetSubj = subjectOverride || selectedSubject;
+    setSection("remediate");
+    setRemediationLoading(true);
+    try {
+      const pkg = await waecService.generateRemediation({
+        subject: targetSubj,
+        topicId: topicIdOverride,
+        missedQuestions: missed
+      });
+      setRemediationPackage(pkg);
+    } finally {
+      setRemediationLoading(false);
+    }
+  };
+
+  const handleCompleteRemediationStep = async (topicIds: string[]) => {
+    const updated = await waecService.completeRemediation({
+      subject: selectedSubject,
+      topicIds,
+      learningTimeSeconds: 60
+    });
+    setProgress(updated);
+  };
+
+  const handleThresholdUpdate = async (newVal: number) => {
+    setThresholdInput(newVal);
+    try {
+      const updated = await waecService.updateMasteryThreshold(newVal);
+      setProgress(updated);
+    } catch {
+      // Ignore
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-12 text-xs font-semibold text-slate-600">
+        <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+        <span>Loading WAEC SS3 Mastery Units & Analytics…</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900 space-y-2">
+        <p className="font-bold">WAEC SS3 Workspace</p>
+        <p className="text-xs">{error}</p>
+      </div>
+    );
+  }
+
+  const activeSubjectSummary = progress?.subjectSummaries?.[selectedSubject];
+  const activeTopicMastery = activeTopicDef
+    ? progress?.topicMastery?.[activeTopicDef.topicId]
+    : undefined;
+
+  return (
+    <div className="space-y-5 max-w-6xl mx-auto">
+      {/* Top Progressive Learning Flow Header */}
+      <div className="rounded-2xl border border-slate-200 bg-slate-900 text-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold text-indigo-300">
+              <GraduationCap className="h-4 w-4" />
+              <span>WAEC SS3 MASTERY UNITS · STRUCTURED LEARNING & CBT</span>
+            </div>
+            <h2 className="text-xl font-extrabold tracking-tight">
+              Subject → Topic → Lesson → Practice → Assessment → Remediation → Mastery → Revision
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <div>
+              <span className="text-slate-400 block">Overall Accuracy</span>
+              <strong className="text-base font-black text-emerald-300 tabular-nums">
+                {progress?.overallAccuracyPct ?? 0}%
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Trend</span>
+              <strong className="text-base font-black text-sky-300 tabular-nums inline-flex items-center gap-1">
+                <TrendingUp className="h-3.5 w-3.5" />
+                {(progress?.improvementTrendPct ?? 0) >= 0 ? "+" : ""}
+                {progress?.improvementTrendPct ?? 0}%
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-400 block">Study Time</span>
+              <strong className="text-base font-black text-white tabular-nums inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" />
+                {Math.max(1, Math.round((progress?.totalLearningTimeSeconds ?? 0) / 60))}m
+              </strong>
+            </div>
+            <label className="text-slate-300 space-y-0.5">
+              <span className="flex items-center gap-1 text-[11px]">
+                <SlidersHorizontal className="h-3 w-3" /> Mastery Target
+              </span>
+              <select
+                value={thresholdInput}
+                onChange={(e) => handleThresholdUpdate(Number(e.target.value))}
+                className="rounded-lg bg-slate-800 border border-slate-700 px-2 py-1 text-xs font-bold text-white"
+              >
+                <option value={70}>70%</option>
+                <option value={75}>75%</option>
+                <option value={80}>80% (Default)</option>
+                <option value={85}>85%</option>
+                <option value={90}>90%</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        {/* 5 Priority Subjects Selector Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {subjects.map((subj) => {
+            const active = subj.id === selectedSubject;
+            const summary = progress?.subjectSummaries?.[subj.id];
+            return (
+              <button
+                key={subj.id}
+                type="button"
+                onClick={() => handleSelectSubject(subj.id)}
+                className={`text-left rounded-xl border p-3 transition cursor-pointer ${
+                  active
+                    ? "border-indigo-400 bg-indigo-600/30 text-white"
+                    : "border-slate-700/80 bg-slate-800/60 text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span>{subj.name}</span>
+                  <span className="text-[11px] text-indigo-300">
+                    {summary?.masteredTopicsCount ?? 0}/{subj.topics.length}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {countsBySubject[subj.id] || 0} items · {summary?.completionPct ?? 0}% mastered
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Mode Tabs */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              setIsReassessmentMode(false);
+              setSection("learn");
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              section === "learn" ? "bg-white text-slate-900" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>Syllabus & Structured Lessons</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsReassessmentMode(false);
+              setPracticeBookmarkedOnly(false);
+              setPracticeIncorrectOnly(false);
+              setSection("practice");
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              section === "practice" ? "bg-white text-slate-900" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+            }`}
+          >
+            <Play className="h-3.5 w-3.5" />
+            <span>Topic & Past Practice</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection("exam")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              section === "exam" ? "bg-white text-slate-900" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+            }`}
+          >
+            <Award className="h-3.5 w-3.5" />
+            <span>Timed CBT Exams</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection("remediate")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              section === "remediate" ? "bg-amber-400 text-slate-950" : "bg-slate-800 text-amber-300 hover:bg-slate-700"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>AI Remediation</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection("revision")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              section === "revision" ? "bg-white text-slate-900" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Revision & Flashcards</span>
+          </button>
+        </div>
+      </div>
+
+      {/* SECTION 1: SYLLABUS & STRUCTURED LESSONS */}
+      {section === "learn" && activeSubjectDef && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Topic List */}
+          <div className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-4 space-y-3 h-fit">
+            <div className="border-b border-slate-100 pb-2">
+              <h3 className="text-sm font-extrabold text-slate-900">
+                {activeSubjectDef.name} ({activeSubjectDef.waecCode})
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {activeSubjectSummary?.lessonsCompletedCount ?? 0}/{activeSubjectDef.topics.length} lessons completed ·{" "}
+                {activeSubjectSummary?.masteredTopicsCount ?? 0} mastered
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              {activeSubjectDef.topics.map((topic) => {
+                const tm = progress?.topicMastery?.[topic.topicId];
+                const state = formatMasteryLabel(tm?.masteryStatus || "not_started");
+                const isSelected = activeTopicDef?.topicId === topic.topicId;
+
+                return (
+                  <button
+                    key={topic.topicId}
+                    type="button"
+                    onClick={() => {
+                      setSelectedTopicId(topic.topicId);
+                      setLessonStartedAtMs(Date.now());
+                    }}
+                    className={`w-full text-left rounded-xl border p-3 transition cursor-pointer space-y-1 ${
+                      isSelected
+                        ? "border-indigo-600 bg-indigo-50/70"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-bold">
+                      <span className="text-slate-500">{topic.unitCode}</span>
+                      <span className={state.colorClass}>{state.label}</span>
+                    </div>
+                    <p className="text-xs font-bold text-slate-900">{topic.title}</p>
+                    {tm && tm.attemptsCount > 0 && (
+                      <p className="text-[11px] text-slate-500">
+                        Latest: {tm.latestAccuracyPct}% · Best: {tm.bestAccuracyPct}%
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Structured Lesson, Worked Examples & Diagrams Stage */}
+          {activeTopicDef && (
+            <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-5 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-indigo-700">
+                    {activeTopicDef.unitCode} · SS3 Syllabus Topic
+                  </p>
+                  <h3 className="text-lg font-extrabold text-slate-900">{activeTopicDef.title}</h3>
+                  <p className="text-xs text-slate-600">{activeTopicDef.overview}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingLesson}
+                    onClick={handleCompleteLesson}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    {savingLesson ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {activeTopicMastery?.lessonCompleted
+                        ? "Lesson Studied (Mastery requires ≥80% Assessment)"
+                        : "Mark Lesson Studied"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsReassessmentMode(false);
+                      setSection("practice");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    <span>Practice This Topic</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Learning Objectives & Subtopics */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-1.5">
+                  <p className="font-bold text-slate-900">Syllabus Subtopics</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-slate-700">
+                    {activeTopicDef.subtopics.map((st) => (
+                      <li key={st}>{st}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-1.5">
+                  <p className="font-bold text-slate-900">WAEC Assessment Objectives</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-slate-700">
+                    {activeTopicDef.learningObjectives.map((obj) => (
+                      <li key={obj}>{obj}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <WaecSvgDiagram
+                diagramSvg={activeTopicDef.visualDiagramSvg}
+                caption={activeTopicDef.visualDiagramCaption}
+              />
+
+              {/* Structured Explanations */}
+              <div className="space-y-3">
+                {activeTopicDef.lessonSections.map((sec, idx) => (
+                  <div key={idx} className="rounded-xl border border-slate-200 p-4 space-y-2">
+                    <h4 className="text-sm font-bold text-slate-900">{sec.heading}</h4>
+                    <p className="text-xs font-bold text-indigo-800">{sec.keyRule}</p>
+                    <p className="text-xs text-slate-700 leading-relaxed">{sec.explanation}</p>
+                    {sec.formulaLatex && (
+                      <MathExpressionText expression={sec.formulaLatex} />
+                    )}
+                    {sec.commonTrap && (
+                      <p className="text-xs text-amber-800 font-medium flex items-start gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                        <span>Common Exam Trap: {sec.commonTrap}</span>
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Worked Examples */}
+              <div className="space-y-3">
+                <h4 className="text-sm font-extrabold text-slate-900">Step-by-Step Worked Examples</h4>
+                {activeTopicDef.workedExamples.map((ex) => (
+                  <div key={ex.id} className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2 text-xs">
+                    <p className="font-bold text-indigo-950">{ex.title}</p>
+                    <p className="font-semibold text-slate-900">
+                      <WaecRichText text={ex.problemStatement} />
+                    </p>
+                    <ol className="list-decimal pl-4 space-y-1 text-slate-700">
+                      {ex.steps.map((st, sIdx) => (
+                        <li key={sIdx}>
+                          <WaecRichText text={st} />
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="font-bold text-emerald-800">Final Answer: {ex.finalAnswer}</p>
+                    <p className="text-slate-600 italic">Examiner tip: {ex.examinerTip}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Frequently Misunderstood Concepts */}
+              <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 text-xs space-y-1">
+                <p className="font-bold text-amber-900">Frequently Misunderstood Concepts in WAEC</p>
+                <ul className="list-disc pl-4 space-y-0.5 text-amber-950">
+                  {activeTopicDef.frequentlyMisunderstoodConcepts.map((m, idx) => (
+                    <li key={idx}>{m}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SECTION 2: TOPIC & SUBJECT PRACTICE */}
+      {section === "practice" && (
+        <WaecPracticeWorkspace
+          subjects={subjects}
+          selectedSubject={selectedSubject}
+          selectedTopicId={selectedTopicId || "all"}
+          progress={progress}
+          isReassessmentMode={isReassessmentMode}
+          initialBookmarkedOnly={practiceBookmarkedOnly}
+          initialIncorrectOnly={practiceIncorrectOnly}
+          onProgressUpdated={(updated) => setProgress(updated)}
+          onLaunchRemediation={(missed, topicId) =>
+            handleLaunchRemediation(missed, selectedSubject, topicId)
+          }
+        />
+      )}
+
+      {/* SECTION 3: TIMED WAEC EXAM SIMULATIONS */}
+      {section === "exam" && (
+        <WaecTimedExamWorkspace
+          subjects={subjects}
+          selectedSubject={selectedSubject}
+          progress={progress}
+          onProgressRefresh={refreshProgressOnly}
+          onLaunchRemediation={(missed, subj) => handleLaunchRemediation(missed, subj)}
+        />
+      )}
+
+      {/* SECTION 4: AI REMEDIATION */}
+      {section === "remediate" && (
+        <WaecRemediationWorkspace
+          subject={selectedSubject}
+          remediationPackage={remediationPackage}
+          loading={remediationLoading}
+          progress={progress}
+          onGenerateForTopic={(topicId) =>
+            handleLaunchRemediation([], selectedSubject, topicId)
+          }
+          onCompleteRemediation={handleCompleteRemediationStep}
+          onStartReassessment={(topicId) => {
+            if (topicId) setSelectedTopicId(topicId);
+            setIsReassessmentMode(true);
+            setSection("practice");
+          }}
+          onOpenFlashcards={() => setSection("revision")}
+        />
+      )}
+
+      {/* SECTION 5: REVISION & SPACED FLASHCARD CENTRE */}
+      {section === "revision" && (
+        <WaecRevisionCentre
+          subjects={subjects}
+          selectedSubject={selectedSubject}
+          onLaunchFilteredPractice={(opts) => {
+            setSelectedSubject(opts.subject);
+            setSelectedTopicId(opts.topicId || "all");
+            setPracticeBookmarkedOnly(Boolean(opts.bookmarkedOnly));
+            setPracticeIncorrectOnly(Boolean(opts.previouslyIncorrectOnly));
+            setIsReassessmentMode(false);
+            setSection("practice");
+          }}
+        />
+      )}
+    </div>
+  );
+};

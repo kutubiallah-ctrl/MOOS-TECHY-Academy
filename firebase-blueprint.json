@@ -264,6 +264,99 @@
         "cloudSyncedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["reportId", "questionId", "subject", "reporterEmail", "ownerUid", "issueType", "description", "status", "createdAt"]
+    },
+    "WaecQuestionBankItem": {
+      "title": "WaecQuestionBankItem",
+      "description": "WAEC SS3 governed question item with provenance classification and rights verification",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "topicId": { "type": "string", "maxLength": 128 },
+        "classification": { "type": "string", "enum": ["licensed_waec_past", "independent_waec_style", "other_verified_resource"] },
+        "permissionStatus": { "type": "string", "enum": ["verified", "pending_rights", "restricted"] },
+        "reviewStatus": { "type": "string", "enum": ["draft", "approved", "rejected"] },
+        "active": { "type": "boolean" },
+        "stem": { "type": "string", "maxLength": 5000 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["questionId", "subject", "topicId", "classification", "permissionStatus", "reviewStatus", "active", "stem", "ownerUid", "updatedAt"]
+    },
+    "WaecExamSessionRecord": {
+      "title": "WaecExamSessionRecord",
+      "description": "User-isolated timed WAEC SS3 CBT examination session",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "expired_auto_submitted"] },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "deadlineAt": { "type": "string", "maxLength": 64 },
+        "durationSeconds": { "type": "number" },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["sessionId", "accountEmail", "ownerUid", "subject", "status", "startedAt", "deadlineAt", "durationSeconds"]
+    },
+    "WaecExamResultRecord": {
+      "title": "WaecExamResultRecord",
+      "description": "User-isolated scored WAEC SS3 timed examination result",
+      "type": "object",
+      "properties": {
+        "resultId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "scorePercentage": { "type": "number" },
+        "earnedMarks": { "type": "number" },
+        "maxMarks": { "type": "number" },
+        "passedBenchmark": { "type": "boolean" },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["resultId", "sessionId", "accountEmail", "ownerUid", "subject", "scorePercentage", "earnedMarks", "maxMarks", "passedBenchmark", "submittedAt"]
+    },
+    "WaecLearnerProgressRecord": {
+      "title": "WaecLearnerProgressRecord",
+      "description": "User-isolated WAEC SS3 mastery, remediation, and analytics state",
+      "type": "object",
+      "properties": {
+        "progressId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "masteryThresholdPct": { "type": "number" },
+        "totalLearningTimeSeconds": { "type": "number" },
+        "totalQuestionsAttempted": { "type": "number" },
+        "totalQuestionsCorrect": { "type": "number" },
+        "overallAccuracyPct": { "type": "number" },
+        "remediationsCompletedCount": { "type": "number" },
+        "reassessmentsPassedCount": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["progressId", "accountEmail", "ownerUid", "masteryThresholdPct", "totalQuestionsAttempted", "totalQuestionsCorrect", "overallAccuracyPct", "updatedAt"]
+    },
+    "WaecQuestionReportRecord": {
+      "title": "WaecQuestionReportRecord",
+      "description": "Learner-submitted WAEC question error report",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 64 },
+        "reporterEmail": { "type": "string", "maxLength": 255 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "issueType": { "type": "string", "enum": ["wrong_answer_key", "ambiguous_wording", "typo_or_formatting", "syllabus_mismatch", "rights_or_attribution_concern", "diagram_issue"] },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "cloudSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["reportId", "questionId", "subject", "reporterEmail", "ownerUid", "issueType", "description", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -326,6 +419,26 @@
     "/jambQuestionReports/{reportId}": {
       "schema": "JambQuestionReportRecord",
       "description": "Question quality reports isolated by reporter and academy staff"
+    },
+    "/waecQuestionBank/{questionId}": {
+      "schema": "WaecQuestionBankItem",
+      "description": "Rights-verified staff-managed WAEC SS3 question bank items"
+    },
+    "/waecExamSessions/{sessionId}": {
+      "schema": "WaecExamSessionRecord",
+      "description": "User-isolated timed WAEC SS3 examination sessions"
+    },
+    "/waecExamResults/{resultId}": {
+      "schema": "WaecExamResultRecord",
+      "description": "User-isolated scored WAEC SS3 examination results"
+    },
+    "/waecLearnerProgress/{progressId}": {
+      "schema": "WaecLearnerProgressRecord",
+      "description": "User-isolated per-account WAEC SS3 mastery and remediation summaries"
+    },
+    "/waecQuestionReports/{reportId}": {
+      "schema": "WaecQuestionReportRecord",
+      "description": "WAEC SS3 question quality reports isolated by reporter and staff"
     }
   }
 }

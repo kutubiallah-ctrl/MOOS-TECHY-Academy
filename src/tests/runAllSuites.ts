@@ -49,7 +49,8 @@ export const CANONICAL_TEST_SUITES: CanonicalSuiteDefinition[] = [
   { path: "src/tests/workstream2And3CurriculumQualityAndProgression.test.ts", name: "workstream2And3CurriculumQualityAndProgression" },
   { path: "src/tests/directive006MasteryReadinessPersistence.test.ts", name: "directive006MasteryReadinessPersistence" },
   { path: "src/tests/directive007AuditAndPersistence.test.ts", name: "directive007AuditAndPersistence" },
-  { path: "src/tests/jambCbtEngine.test.ts", name: "jambCbtEngine" }
+  { path: "src/tests/jambCbtEngine.test.ts", name: "jambCbtEngine" },
+  { path: "src/tests/waecSs3MasteryEnhancement.test.ts", name: "waecSs3MasteryEnhancement" }
 ];
 
 export const TEST_SUITES = CANONICAL_TEST_SUITES.map((s) => s.path);
